@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Build vocab-review.html: a standalone review page with the vocab data embedded.
+
+Usage: python3 -I /mnt/project-files/web/build.py
+Reads  /mnt/project-files/vocab/vocab-unit*.md and vocab-syn*.md
+Writes /mnt/project-files/web/vocab-review.html
+"""
+import json, os, re, glob, datetime
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+VOCAB = os.path.join(os.path.dirname(ROOT), 'vocab')
+
+COLS = {'單字': 'word', '詞性': 'pos', '中文釋義': 'def', '釋義': 'def', '字根字首': 'root',
+        '書上例句': 'book', '自編例句': 'own', '錯過次數': 'miss', '新增日期': 'date', '單元': 'unit',
+        '同義字': 'syn', '同義字（暫不考）': 'synx', '衍生詞': 'deriv', '中文釋義（自編）': 'def', '主字': 'head'}
+
+
+def split_row(line):
+    s = line.strip()
+    if s.startswith('|'):
+        s = s[1:]
+    if s.endswith('|') and not s.endswith('\\|'):
+        s = s[:-1]
+    out, cur, i = [], '', 0
+    while i < len(s):
+        if s[i] == '\\' and i + 1 < len(s) and s[i + 1] == '|':
+            cur += '|'; i += 2; continue
+        if s[i] == '|':
+            out.append(cur.strip()); cur = ''
+        else:
+            cur += s[i]
+        i += 1
+    out.append(cur.strip())
+    return out
+
+
+def key_of(w):
+    k = re.sub(r'[^a-z0-9\-]+', '_', w.lower().strip())[:150]
+    return k or '_'
+
+
+def parse_file(path):
+    name = os.path.basename(path)
+    res, head = [], None
+    for line in open(path, encoding='utf-8').read().splitlines():
+        if not line.strip().startswith('|'):
+            head = None; continue
+        cells = split_row(line)
+        if all(re.match(r'^:?-{2,}:?$', c) or c == '' for c in cells):
+            continue
+        if head is None:
+            if '單字' in cells:
+                head = [COLS.get(c) for c in cells]
+            continue
+        o = {}
+        for i, k in enumerate(head):
+            if k:
+                v = re.sub(r'<br\s*/?>', ' ', cells[i] if i < len(cells) else '', flags=re.I).strip()
+                if v:
+                    o[k] = v
+        if not o.get('word'):
+            continue
+        try:
+            o['miss'] = int(o.get('miss', '0'))
+        except ValueError:
+            o['miss'] = 0
+        if not o['miss']:
+            del o['miss']
+        if name.lower().startswith('vocab-syn'):
+            o['src'] = 'syn'
+        res.append(o)
+    return res
+
+
+def main():
+    paths = sorted(glob.glob(os.path.join(VOCAB, 'vocab-syn*.md'))) + \
+        sorted(glob.glob(os.path.join(VOCAB, 'vocab-unit*.md')))
+    seen = {}
+    for p in paths:
+        for o in parse_file(p):
+            seen[key_of(o['word'])] = o  # unit files override syn entries
+    words = list(seen.values())
+    seed = json.load(open(os.path.join(ROOT, 'seed.json'), encoding='utf-8'))
+    tpl = open(os.path.join(ROOT, 'template.html'), encoding='utf-8').read()
+    data = {'words': words, 'built': datetime.date.today().isoformat(), 'files': len(paths), 'seed': seed}
+    js = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    spk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>'
+    out = tpl.replace('__SPK__', spk).replace('/*__DATA__*/null', js)
+    dst = os.path.join(ROOT, 'vocab-review.html')
+    open(dst, 'w', encoding='utf-8').write(out)
+    print('wrote', dst, len(words), 'words from', len(paths), 'files')
+
+
+if __name__ == '__main__':
+    main()
