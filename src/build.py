@@ -2,7 +2,7 @@
 """Build vocab-review.html: a standalone review page with the vocab data embedded.
 
 Usage: python3 -I /mnt/project-files/web/build.py
-Reads  /mnt/project-files/vocab/vocab-unit*.md and vocab-syn*.md
+Reads  /mnt/project-files/vocab/vocab-unit*.md, vocab-syn*.md and vocab-conf*.md
 Writes /mnt/project-files/web/vocab-review.html
 """
 import json, os, re, glob, datetime
@@ -73,6 +73,31 @@ def parse_file(path):
     return res
 
 
+CONF_COLS = {'字 A': 'a', '字 B': 'b', '例句 A（自編）': 'exa', '例句 B（自編）': 'exb', '差異（自編）': 'diff'}
+
+
+def parse_conf(path):
+    """Confusable pairs: one row per pair, the blank marked with {braces} in each sentence."""
+    res, head = [], None
+    for line in open(path, encoding='utf-8').read().splitlines():
+        if not line.strip().startswith('|'):
+            head = None; continue
+        cells = split_row(line)
+        if head is None:
+            if '字 A' in cells:
+                head = [CONF_COLS.get(c) for c in cells]
+            continue
+        if all(re.match(r'^:?-{2,}:?$', c) for c in cells):
+            continue
+        o = {k: cells[i] for i, k in enumerate(head) if k and i < len(cells)}
+        ok = o.get('a') and o.get('b') and all(re.match(r'^[^{}]*\{[^{}]+\}[^{}]*$', o.get(k, '')) for k in ('exa', 'exb'))
+        if ok:
+            res.append(o)
+        else:
+            print('WARNING: skipped bad row in', os.path.basename(path), ':', line)
+    return res
+
+
 def main():
     paths = sorted(glob.glob(os.path.join(VOCAB, 'vocab-syn*.md'))) + \
         sorted(glob.glob(os.path.join(VOCAB, 'vocab-unit*.md')))
@@ -81,15 +106,22 @@ def main():
         for o in parse_file(p):
             seen[key_of(o['word'])] = o  # unit files override syn entries
     words = list(seen.values())
+    confs = []
+    for p in sorted(glob.glob(os.path.join(VOCAB, 'vocab-conf*.md'))):
+        confs += parse_conf(p)
+    for c in confs:
+        for w in (c['a'], c['b']):
+            if key_of(w) not in seen:
+                print('WARNING: pair', c['a'], '/', c['b'], 'will not be asked,', w, 'is not in the word files')
     seed = json.load(open(os.path.join(ROOT, 'seed.json'), encoding='utf-8'))
     tpl = open(os.path.join(ROOT, 'template.html'), encoding='utf-8').read()
-    data = {'words': words, 'built': datetime.date.today().isoformat(), 'files': len(paths), 'seed': seed}
+    data = {'words': words, 'confs': confs, 'built': datetime.date.today().isoformat(), 'files': len(paths), 'seed': seed}
     js = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     spk = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>'
     out = tpl.replace('__SPK__', spk).replace('/*__DATA__*/null', js)
     dst = os.path.join(ROOT, 'vocab-review.html')
     open(dst, 'w', encoding='utf-8').write(out)
-    print('wrote', dst, len(words), 'words from', len(paths), 'files')
+    print('wrote', dst, len(words), 'words from', len(paths), 'files,', len(confs), 'pairs')
 
 
 if __name__ == '__main__':
