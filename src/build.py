@@ -12,7 +12,8 @@ VOCAB = os.path.join(os.path.dirname(ROOT), 'vocab')
 
 COLS = {'單字': 'word', '詞性': 'pos', '中文釋義': 'def', '釋義': 'def', '字根字首': 'root',
         '書上例句': 'book', '自編例句': 'own', '錯過次數': 'miss', '新增日期': 'date', '單元': 'unit',
-        '同義字': 'syn', '同義字（暫不考）': 'synx', '衍生詞': 'deriv', '中文釋義（自編）': 'def', '主字': 'head'}
+        '同義字': 'syn', '同義字（暫不考）': 'synx', '衍生詞': 'deriv', '中文釋義（自編）': 'def', '主字': 'head',
+        'GRE 練習題原文': 'gre'}
 
 
 def split_row(line):
