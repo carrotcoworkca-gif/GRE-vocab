@@ -414,10 +414,11 @@ function hl(w, text, inSent) {
 /* ---------- question building ---------- */
 function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function blankRe(word) {
-  var w = trim(word); if (/\s/.test(w)) return new RegExp(reEsc(w), 'i');
-  var stem = w.toLowerCase();
+  var w = trim(word); var m = /^(\S+)(\s.*)?$/.exec(w); if (!m) return /$^/;
+  /* phrases: the first word may be inflected (grade into -> grades into) */
+  var stem = m[1].toLowerCase();
   if (stem.length > 4 && /[ey]$/.test(stem)) stem = stem.slice(0, -1);
-  return new RegExp('\\b' + reEsc(stem) + '[a-z]*', 'i');
+  return new RegExp('\\b' + reEsc(stem) + '[a-z]*' + reEsc(m[2] || ''), 'i');
 }
 function lev(a, b) {
   a = a.toLowerCase(); b = b.toLowerCase();
@@ -429,11 +430,14 @@ function lev(a, b) {
 }
 function terms(x) { return filter(String(x.def || '').replace(/[a-z]+\./gi, ' ').split(/[\s；;，,、]+/), function (t) { return t.length >= 2; }); }
 function lower(a) { return map(a, function (x) { return x.toLowerCase(); }); }
+/* same word family (imperceptible / imperceptibly), read from the 主字 and 衍生詞 columns; synonyms do not count */
+function family(w) { return filter(lower(splitList(String((w.head || '') + ',' + (w.deriv || '')).replace(/[（(][^）)]*[）)]/g, ''))), function (x) { return !inArr(lower(w.syns), x); }); }
+function related(a, b) { return inArr(family(a), b.word.toLowerCase()) || inArr(family(b), a.word.toLowerCase()); }
 function distractors(w, field, n) {
   n = n || 3;
   var wt = terms(w), wsyn = lower(w.syns), wl = w.word.toLowerCase();
   var others = filter(words, function (o) {
-    return o.key !== w.key && o[field] && o[field] !== w[field] && !inArr(wsyn, o.word.toLowerCase()) && !inArr(lower(o.syns), wl) && !some(terms(o), function (t) { return inArr(wt, t); });
+    return o.key !== w.key && !related(o, w) && o[field] && o[field] !== w[field] && !inArr(wsyn, o.word.toLowerCase()) && !inArr(lower(o.syns), wl) && !some(terms(o), function (t) { return inArr(wt, t); });
   });
   var scored = map(others, function (o) {
     var s = Math.random() * 2;
@@ -498,6 +502,10 @@ function buildQuiz(list) {
   each(cq, function (q) { used = used.concat(q.keys); });
   var ordered = pickWeighted(list);
   ordered = filter(ordered, function (w) { return !inArr(used, w.key); }).concat(filter(ordered, function (w) { return inArr(used, w.key); }));
+  /* a word goes to the back when a word of its family is already in line */
+  var line = [], later = [];
+  each(ordered, function (w) { (some(line, function (o) { return related(o, w); }) ? later : line).push(w); });
+  ordered = line.concat(later);
   n -= cq.length;
   for (var i = 0; i < ordered.length && items.length < n; i++) {
     var order = qt === 'mix' ? (Math.random() < 0.5 ? ['cloze'].concat(shuffle(['e2c', 'c2e', 'syn'])) : shuffle(['e2c', 'c2e', 'syn']).concat(['cloze'])) : [qt];
