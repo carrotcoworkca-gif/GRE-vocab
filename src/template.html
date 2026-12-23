@@ -145,9 +145,10 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
         </select></div>
       <div class="field" id="src-box"><label for="src">填空例句來源</label>
         <select id="src">
-          <option value="mix">書上＋自編混合</option>
+          <option value="mix">全部混合</option>
           <option value="book">書上例句</option>
           <option value="own">自編例句</option>
+          <option value="gre">GRE 練習題原文</option>
         </select></div>
       <div class="field"><label for="count">題數</label>
         <input id="count" type="number" min="1" max="100" value="8" inputmode="numeric"></div>
@@ -434,13 +435,14 @@ function makeQ(w, type, src) {
   var ds;
   if (type === 'cloze') {
     var cands = [];
-    if (src !== 'own' && w.book && blankRe(w.word).test(w.book)) cands.push(['book', w.book]);
-    if (src !== 'book' && w.own && blankRe(w.word).test(w.own)) cands.push(['own', w.own]);
+    if ((src === 'mix' || src === 'book') && w.book && blankRe(w.word).test(w.book)) cands.push(['book', w.book]);
+    if ((src === 'mix' || src === 'own') && w.own && blankRe(w.word).test(w.own)) cands.push(['own', w.own]);
+    if ((src === 'mix' || src === 'gre') && w.gre && blankRe(w.word).test(w.gre)) cands.push(['gre', w.gre]);
     if (!cands.length) return null;
     var c = cands[Math.floor(Math.random() * cands.length)];
     ds = distractors(w, 'word');
     if (ds.length < 3) return null;
-    return { key: w.key, type: type, label: '例句填空（' + (c[0] === 'book' ? '書上例句' : '自編例句') + '）', prompt: c[1].replace(blankRe(w.word), '_____'), cls: 'sent en', opts: shuffle([w.word].concat(map(ds, function (d) { return d.word; }))), ans: w.word };
+    return { key: w.key, type: type, label: '例句填空（' + ({ book: '書上例句', own: '自編例句', gre: 'GRE 練習題原文' })[c[0]] + '）', prompt: c[1].replace(blankRe(w.word), '_____'), cls: 'sent en', opts: shuffle([w.word].concat(map(ds, function (d) { return d.word; }))), ans: w.word };
   }
   if (type === 'syn') {
     if (!w.syns.length) return null;
@@ -529,7 +531,7 @@ function otherItems(q, idx) {
     var pick = i === idx ? '<span class="mk">你選的</span>' : '';
     if (!e) { out.push('<div class="it"><span class="nm en">' + esc(o) + '</span>' + pick + ' ' + sayBtn(o, true) + '<div class="none">單字庫沒有這個字的資料。</div></div>'); return; }
     var self = e.src === 'syn' ? '（自編）' : '';
-    var exs = map(filter([['書上例句', e.book], ['自編例句', e.own]], function (x) { return x[1]; }), function (x) { return '<div class="ex en"><small>' + x[0] + '</small>' + hlSent(e, x[1]) + sayBtn(x[1], true) + '</div>'; }).join('');
+    var exs = map(filter([['書上例句', e.book], ['自編例句', e.own], ['GRE 練習題原文', e.gre]], function (x) { return x[1]; }), function (x) { return '<div class="ex en"><small>' + x[0] + '</small>' + hlSent(e, x[1]) + sayBtn(x[1], true) + '</div>'; }).join('');
     out.push('<div class="it"><span class="nm en">' + hl(e) + '</span>' + pick + ' ' + sayBtn(e.word, true) + '<div>' + esc(e.pos ? e.pos + ' ' : '') + esc(e.def || '') + self + '</div>' + exs + '</div>');
   });
   return out.join('');
@@ -539,12 +541,12 @@ function answer(idx) {
   quiz.picked = idx;
   each(document.querySelectorAll('.opt'), function (b, i) { b.disabled = true; if (q.opts[i] === q.ans) b.classList.add('ok'); else if (i === idx) b.classList.add('no'); });
   var w = wordOf(q.key) || {};
-  var rows = filter([['詞性', w.pos], [w.src === 'syn' ? '中文釋義（自編）' : '書上釋義', w.def], ['主字', w.head], ['字根字首', w.root], ['同義字', w.syn], ['同義字（暫不考）', w.synx], ['衍生詞', w.deriv], ['書上例句', w.book], ['自編例句', w.own]], function (r) { return r[1]; });
+  var rows = filter([['詞性', w.pos], [w.src === 'syn' ? '中文釋義（自編）' : '書上釋義', w.def], ['主字', w.head], ['字根字首', w.root], ['同義字', w.syn], ['同義字（暫不考）', w.synx], ['衍生詞', w.deriv], ['書上例句', w.book], ['自編例句', w.own], ['GRE 練習題原文', w.gre]], function (r) { return r[1]; });
   var html = '<p class="verdict ' + (ok ? 'ok' : 'no') + '">' + (ok ? '答對' : '答錯') + '</p><p class="hw en">' + hl(w) + ' ' + sayBtn(w.word || '', true) + '</p><div class="kv">';
   html += map(rows, function (r) {
     var k = r[0], v = r[1], body;
     if (k === '字根字首') body = '<span class="rt">' + esc(v) + '</span>';
-    else if (/例句$/.test(k)) body = '<span class="en">' + hlSent(w, v) + '</span>' + sayBtn(v, true);
+    else if (/(例句|原文)$/.test(k)) body = '<span class="en">' + hlSent(w, v) + '</span>' + sayBtn(v, true);
     else body = esc(v);
     return '<div><span class="k">' + esc(k) + '</span>' + body + '</div>';
   }).join('') + '</div>';
