@@ -450,6 +450,76 @@ function distractors(w, field, n) {
   for (var i = 0; i < scored.length && out.length < n; i++) { var o = scored[i][1]; if (!seen['$' + o[field]]) { seen['$' + o[field]] = 1; out.push(o); } }
   return out;
 }
+/* ---------- cloze options: same part of speech and same inflection as the blank ---------- */
+var IRREG = { beseech: 'besought', withhold: 'withheld', withstand: 'withstood', uphold: 'upheld', forbid: null, forgo: null, forsake: null, forswear: null, forbear: null, undergo: null, undertake: null, overtake: null, overcome: null, overthrow: null, befall: null, beget: null, foresee: null, tread: null, shrink: null, rend: 'rent', wring: 'wrung', cast: 'cast', shed: 'shed', shun: 'shunned' };
+function posList(pos) {
+  var out = [];
+  String(pos || '').toLowerCase().split(/[^a-z]+/).forEach(function (p) {
+    var k = { a: 'a', adj: 'a', adv: 'adv', ad: 'adv', n: 'n', v: 'v', vt: 'v', vi: 'v' }[p];
+    if (k && out.indexOf(k) < 0) out.push(k);
+  });
+  return out;
+}
+function doubled(b) {
+  return /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(b) || /(pel|[^f]fer|cur|[^io]mit|hor|deter|abet|rebut|abut)$/.test(b) ? b + b.charAt(b.length - 1) : b;
+}
+/* null when the word has no safe form, so it is left out instead of shown wrong */
+function inflect(b, form) {
+  if (form === 'base') return b;
+  if (form === 's') return /[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ies' : (/(s|x|z|ch|sh)$/.test(b) ? b + 'es' : b + 's');
+  if (form === 'ed') {
+    if (IRREG.hasOwnProperty(b)) return IRREG[b];
+    return /e$/.test(b) ? b + 'd' : (/[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ied' : doubled(b) + 'ed');
+  }
+  if (form === 'ing') return /ie$/.test(b) ? b.slice(0, -2) + 'ying' : (/[^eoy]e$/.test(b) ? b.slice(0, -1) + 'ing' : doubled(b) + 'ing');
+  if (form === 'ly') return /[^aeiou]le$/.test(b) ? b.slice(0, -1) + 'y' : (/ic$/.test(b) ? b + 'ally' : (/[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ily' : b + 'ly'));
+  return null;
+}
+var FORMS = { v: ['base', 'ed', 'ing', 's'], n: ['base', 's'], a: ['base', 'ly'], adv: ['base'] };
+/* which part of speech and form of base the sentence uses; null when it is some other derivative */
+function formOf(base, surf, pos, before, after) {
+  var hits = [];
+  pos.forEach(function (p) { FORMS[p].forEach(function (f) { if (inflect(base, f) === surf) hits.push({ pos: p, form: f }); }); });
+  if (hits.length < 2) return hits[0] || null;
+  var want = /\b(to|not|will|would|can|could|may|might|must|shall|should|do|does|did)\s+$/i.test(before) ? 'v'
+    : (/^\s+(?!(of|in|on|at|for|to|from|by|with|and|or|but|that|who|which|is|are|was|were|has|had)\b)[a-z]/i.test(after) ? 'a' : 'n');
+  var rest = hits.filter(function (h) { return h.pos !== 'v'; });
+  return hits.filter(function (h) { return h.pos === want; })[0] || rest[0] || hits[0];
+}
+/* the word o written in the form the blank needs, or null when it cannot fit */
+function fitForm(o, f) {
+  var b = o.word.trim().toLowerCase(), ps = posList(o.pos);
+  if (/\s/.test(b)) return null;
+  if (f.pos === 'adv' || f.form === 'ly') {
+    if (ps.indexOf('adv') >= 0) return b;
+    return ps.indexOf('a') >= 0 && /(ous|al|ent|ant|ive|ic|id|ate|cit|ign|[ai]ble)$/.test(b) ? inflect(b, 'ly') : null;
+  }
+  if (ps.indexOf(f.pos) < 0) return null;
+  if (f.pos === 'n' && f.form === 's' && /([ie]ty|ance|ence|ness|ism|cy|is)$/.test(b)) return null;
+  return inflect(b, f.form);
+}
+function vowelStart(s) { return /^(hour|hono|heir)/.test(s) || (/^[aeiou]/.test(s) && !/^(uni(?!n|m)|us[eu]|ubi|uto|eu|one)/.test(s)); }
+function makeCloze(w, label, sent) {
+  var m = blankRe(w.word).exec(sent); if (!m) return null;
+  /* phrases: only the key word is blanked (steeped in -> _____ in), so single words fit as options */
+  var art = /^((the|an?)\s+)?/i, lead = art.exec(m[0])[0].length;
+  var surf = m[0].slice(lead).split(/\s/)[0], base = w.word.trim().replace(art, '').split(/\s/)[0].toLowerCase();
+  var before = sent.slice(0, m.index + lead), after = sent.slice(m.index + lead + surf.length), ans = surf.toLowerCase();
+  var f = formOf(base, ans, posList(w.pos), before, after); if (!f) return null;
+  var cands = [], seen = [ans];
+  distractors(w, 'word', 999).forEach(function (o) {
+    var t = fitForm(o, f);
+    if (t && seen.indexOf(t) < 0) { seen.push(t); cands.push({ t: t, key: o.key }); }
+  });
+  /* after a / an, options that start with the other kind of sound would give the answer away */
+  if (/\ban?\s+$/i.test(before)) {
+    var same = cands.filter(function (c) { return vowelStart(c.t) === vowelStart(ans); });
+    if (same.length >= 3) cands = same;
+  }
+  cands = cands.slice(0, 3); if (cands.length < 3) return null;
+  var refs = {}; cands.forEach(function (c) { refs[c.t] = c.key; });
+  return { key: w.key, type: 'cloze', label: label, prompt: before + '_____' + after, cls: 'sent en', opts: shuffle([ans].concat(cands.map(function (c) { return c.t; }))), ans: ans, refs: refs };
+}
 function makeQ(w, type, src) {
   var ds;
   if (type === 'cloze') {
@@ -459,9 +529,7 @@ function makeQ(w, type, src) {
     if ((src === 'mix' || src === 'gre') && w.gre && blankRe(w.word).test(w.gre)) cands.push(['gre', w.gre]);
     if (!cands.length) return null;
     var c = cands[Math.floor(Math.random() * cands.length)];
-    ds = distractors(w, 'word');
-    if (ds.length < 3) return null;
-    return { key: w.key, type: type, label: '例句填空（' + ({ book: '書上例句', own: '自編例句', gre: 'GRE 練習題原文' })[c[0]] + '）', prompt: c[1].replace(blankRe(w.word), '_____'), cls: 'sent en', opts: shuffle([w.word].concat(map(ds, function (d) { return d.word; }))), ans: w.word };
+    return makeCloze(w, '例句填空（' + ({ book: '書上例句', own: '自編例句', gre: 'GRE 練習題原文' })[c[0]] + '）', c[1]);
   }
   if (type === 'syn') {
     if (!w.syns.length) return null;
@@ -636,7 +704,7 @@ function otherItems(q, idx) {
   var out = [];
   each(q.opts, function (o, i) {
     if (o === q.ans) return;
-    var e = q.type === 'e2c' ? find(words, function (x) { return x.def === o; }) : find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
+    var e = q.refs ? wordOf(q.refs[o]) : q.type === 'e2c' ? find(words, function (x) { return x.def === o; }) : find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
     var pick = i === idx ? '<span class="mk">你選的</span>' : '';
     if (!e) { out.push('<div class="it"><span class="nm en">' + esc(o) + '</span>' + pick + ' ' + sayBtn(o, true) + '<div class="none">單字庫沒有這個字的資料。</div></div>'); return; }
     out.push(itemHtml(e, pick));
