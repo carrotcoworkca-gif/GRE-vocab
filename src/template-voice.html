@@ -39,6 +39,10 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
 .k:disabled{color:var(--ink);opacity:.35;cursor:default}
 .k.ok:disabled{background:var(--ok);opacity:1}
 .k.no:disabled{background:var(--no);opacity:1}
+.lb{color:var(--mute);font-size:18px;margin:0 0 6px}
+.ms{margin:0 0 10px}
+.ms button{font-size:20px;min-height:56px;padding:8px 20px;margin:0 8px 8px 0;border:3px solid transparent;border-radius:14px}
+.ms button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
 .foot{-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;margin-top:10px}
 .foot button{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:92px;font-size:28px;font-weight:600}
 .foot button+button{margin-left:10px}
@@ -56,9 +60,10 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
   <p class="tip">聽題目和選項，點 A、B、C、D。檢討唸完會自動到下一題。沒有聲音時，請關掉手機的靜音模式並調高音量。</p>
   <details>
     <summary>設定</summary>
-    <label>範圍<select id="scope"><option value="all">全部單字</option><option value="weak">弱項前 30 名</option><option value="missed">錯過的字</option><option value="d1">今天新增</option><option value="d3">最近 3 天新增</option><option value="d7">最近 7 天新增</option><option value="d30">最近 30 天新增</option></select></label>
-    <label>題型<select id="qtype"><option value="mix">混合</option><option value="e2c">英翻中</option><option value="c2e">中翻英</option><option value="syn">同義字</option><option value="cloze">例句填空</option></select></label>
-    <label>填空例句來源<select id="src"><option value="mix">全部混合</option><option value="book">書上例句</option><option value="own">自編例句</option><option value="gre">GRE 練習題原文</option></select></label>
+    <div id="scope-l" class="lb">範圍（可複選，合併計算）</div><div id="scope" class="ms" role="group" aria-labelledby="scope-l"></div>
+    <div id="rest-l" class="lb">多久沒考（和範圍同時符合才出題）</div><div id="rest" class="ms" role="group" aria-labelledby="rest-l"></div>
+    <div id="qtype-l" class="lb">題型（可複選）</div><div id="qtype" class="ms" role="group" aria-labelledby="qtype-l"></div>
+    <div id="src-l" class="lb">填空例句來源（可複選）</div><div id="src" class="ms" role="group" aria-labelledby="src-l"></div>
     <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
     <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
     <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
@@ -95,12 +100,18 @@ function toast(t) { $('msg').textContent = t; hide($('msg'), false); clearTimeou
 /*__CORE__*/
 
 /* ---------- settings ---------- */
-var FIELDS = ['scope', 'qtype', 'src', 'count', 'speed', 'review', 'spell'];
+var FIELDS = ['count', 'speed', 'review', 'spell'];
 var saved = readJSON('vr_voice', {});
 each(FIELDS, function (id) {
   if (saved[id]) { $(id).value = saved[id]; if ($(id).selectedIndex < 0) $(id).selectedIndex = 0; }
   $(id).addEventListener('change', function () { saved[id] = $(id).value; lsSet('vr_voice', JSON.stringify(saved)); });
 });
+
+var scope = multi('scope', [['all', '全部單字'], ['weak', '弱項前 30 名'], ['missed', '錯過的字'], ['d1', '今天新增'], ['d3', '最近 3 天新增'], ['d7', '最近 7 天新增'], ['d30', '最近 30 天新增']].concat(unitOpts()), saved.scope, keep);
+var rest = multi('rest', RESTS, saved.rest, keep, true);
+var qtype = multi('qtype', [['mix', '混合'], ['e2c', '英翻中'], ['c2e', '中翻英'], ['syn', '同義字'], ['cloze', '例句填空']], saved.qtype, keep);
+var src = multi('src', [['mix', '全部混合'], ['book', '書上例句'], ['own', '自編例句'], ['gre', 'GRE 練習題原文']], saved.src, keep);
+function keep() { saved.scope = scope.val; saved.rest = rest.val; saved.qtype = qtype.val; saved.src = src.val; lsSet('vr_voice', JSON.stringify(saved)); }
 
 /* ---------- speech: a queue of short Chinese and English pieces ---------- */
 var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
@@ -170,18 +181,12 @@ var keys = [$('k0'), $('k1'), $('k2'), $('k3')];
 var quiz = null, wrongKeys = [], screenNow = 'home', nextT = null, idleT = null, resultList = [];
 function show(v) { screenNow = v; each(['home', 'quiz', 'end'], function (x) { hide($(x), x !== v); }); }
 
-function pool() {
-  var sc = $('scope').value, m = /^d(\d+)$/.exec(sc);
-  if (m) { var from = today(); from.setDate(from.getDate() - (m[1] - 1)); return filter(words, function (w) { var d = localDate(w.date); return d && d >= from; }); }
-  if (sc === 'missed') return filter(words, isMissed);
-  if (sc === 'weak') { var l = filter(words, function (w) { return weakScore(w) > 0; }); l.sort(function (a, b) { return weakScore(b) - weakScore(a); }); return l.slice(0, 30); }
-  return words.slice();
-}
+function pool() { return rested(poolFor(scope.val), rest.val[0]); }
 function build(list) {
   var n = +$('count').value, items = [], ordered = familyLast(pickWeighted(list));
   for (var i = 0; i < ordered.length && items.length < n; i++) {
-    var order = typeOrder($('qtype').value);
-    for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], $('src').value); if (q) { items.push(q); break; } }
+    var order = typeOrder(qtype.val);
+    for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], src.val); if (q) { items.push(q); break; } }
   }
   return items;
 }
@@ -192,8 +197,7 @@ function start(list) {
   if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。', 'No words in this range. Please choose another range in settings.'); return; }
   var items = build(list);
   if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。', 'No questions of this type here. Please choose another type in settings.'); return; }
-  var s = $('scope');
-  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + s.options[s.selectedIndex].text };
+  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + scope.text() + (rest.has('any') ? '' : '・' + rest.text()) };
   stayAwake(); show('quiz'); ask();
 }
 
