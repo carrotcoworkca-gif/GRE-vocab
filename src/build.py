@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build vocab-review.html: a standalone review page with the vocab data embedded.
+"""Build the standalone review pages with the vocab data embedded: vocab-review.html (text) and voice.html (spoken).
 
 Usage: python3 -I /mnt/project-files/web/build.py
 Reads  /mnt/project-files/vocab/vocab-unit*.md, vocab-syn*.md and vocab-conf*.md
-Writes /mnt/project-files/web/vocab-review.html
+Writes /mnt/project-files/web/vocab-review.html (published as index.html) and voice.html
+voice.html takes its question logic from the core-marked parts of template.html
 """
 import json, os, re, glob, datetime
 
@@ -121,7 +122,11 @@ def main():
     out = tpl.replace('__SPK__', spk).replace('/*__DATA__*/null', js)
     dst = os.path.join(ROOT, 'vocab-review.html')
     open(dst, 'w', encoding='utf-8').write(out)
-    print('wrote', dst, len(words), 'words from', len(paths), 'files,', len(confs), 'pairs')
+    core = re.findall(r'/\*<core>\*/\n(.*?)/\*</core>\*/', tpl, flags=re.S)
+    voice = open(os.path.join(ROOT, 'template-voice.html'), encoding='utf-8').read()
+    voice = voice.replace('/*__CORE__*/', '\n'.join(core)).replace('/*__DATA__*/null', js)
+    open(os.path.join(ROOT, 'voice.html'), 'w', encoding='utf-8').write(voice)
+    print('wrote', dst, 'and voice.html,', len(words), 'words from', len(paths), 'files,', len(confs), 'pairs')
 
 
 if __name__ == '__main__':

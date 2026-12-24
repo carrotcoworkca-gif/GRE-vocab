@@ -169,6 +169,7 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
     <label class="chk"><input id="autosay" type="checkbox">英翻中、同義字題出題時自動唸單字</label>
     <div style="margin-top:10px"><button id="start" class="btn" disabled>開始測驗</button></div>
     <p id="pool" class="pool"></p>
+    <p style="margin:18px 0 0"><a class="btn ghost" style="display:inline-block;text-decoration:none" href="voice.html">護眼語音版</a></p>
   </section>
 
   <section id="v-quiz" class="hide">
@@ -245,6 +246,8 @@ var DATA = {"words":[{"word":"trite","pos":"a.","def":"陳腐的 老套的","hea
 <script>
 (function () {
 'use strict';
+/* build.py copies the parts between the core markers into the voice page (template-voice.html) */
+/*<core>*/
 function $(id) { return document.getElementById(id); }
 var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
@@ -297,6 +300,12 @@ each((DATA && DATA.words) || [], function (o0) {
   words.push(o);
 });
 
+/* the text page and the voice page share these records, so pick up what the other one saved */
+function reloadStats() { stats = readJSON(LS.stats, stats); sessions = readJSON(LS.sessions, sessions); }
+window.addEventListener('storage', function (e) { if (!e.key || e.key === LS.stats || e.key === LS.sessions) reloadStats(); });
+window.addEventListener('pageshow', function (e) { if (e.persisted) reloadStats(); });
+/*</core>*/
+
 var confs = (DATA && DATA.confs) || [];
 var quiz = null, lastWrong = [];
 var toastT = null;
@@ -322,6 +331,7 @@ each(document.querySelectorAll('nav button'), function (b) {
   });
 });
 
+/*<core>*/
 /* ---------- weakness ---------- */
 function weakScore(w) {
   var s = stats[w.key] || {};
@@ -332,6 +342,8 @@ function weakScore(w) {
   return wrong * 2 + (s.last === 'w' ? 3 : 0) - streak * 1.5 + 1;
 }
 function isMissed(w) { return (w.miss || 0) > 0 || ((stats[w.key] || {}).wrong || 0) > 0; }
+
+/*</core>*/
 
 /* ---------- setup ---------- */
 function units() { var u = uniq(filter(map(words, function (w) { return w.unit; }), function (x) { return x; })); u.sort(function (a, b) { return a.localeCompare(b, 'zh-Hant', { numeric: true }); }); return u; }
@@ -411,6 +423,7 @@ function hl(w, text, inSent) {
   return esc(text.slice(0, best[0])) + '<span class="rt">' + esc(text.slice(best[0], best[0] + best[1])) + '</span>' + esc(text.slice(best[0] + best[1]));
 }
 
+/*<core>*/
 /* ---------- question building ---------- */
 function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function blankRe(word) {
@@ -561,6 +574,17 @@ function pickWeighted(list) {
   arr.sort(function (a, b) { return b.k - a.k; });
   return map(arr, function (x) { return x.w; });
 }
+/* a word goes to the back when a word of its family is already in line */
+function familyLast(ordered) {
+  var line = [], later = [];
+  each(ordered, function (w) { (some(line, function (o) { return related(o, w); }) ? later : line).push(w); });
+  return line.concat(later);
+}
+function typeOrder(qt) {
+  if (qt !== 'mix') return [qt];
+  return Math.random() < 0.5 ? ['cloze'].concat(shuffle(['e2c', 'c2e', 'syn'])) : shuffle(['e2c', 'c2e', 'syn']).concat(['cloze']);
+}
+/*</core>*/
 function buildQuiz(list) {
   var n = Math.max(1, Math.min(100, +$('count').value || 8));
   var qt = $('qtype').value, src = $('src').value, items = [];
@@ -570,13 +594,10 @@ function buildQuiz(list) {
   each(cq, function (q) { used = used.concat(q.keys); });
   var ordered = pickWeighted(list);
   ordered = filter(ordered, function (w) { return !inArr(used, w.key); }).concat(filter(ordered, function (w) { return inArr(used, w.key); }));
-  /* a word goes to the back when a word of its family is already in line */
-  var line = [], later = [];
-  each(ordered, function (w) { (some(line, function (o) { return related(o, w); }) ? later : line).push(w); });
-  ordered = line.concat(later);
+  ordered = familyLast(ordered);
   n -= cq.length;
   for (var i = 0; i < ordered.length && items.length < n; i++) {
-    var order = qt === 'mix' ? (Math.random() < 0.5 ? ['cloze'].concat(shuffle(['e2c', 'c2e', 'syn'])) : shuffle(['e2c', 'c2e', 'syn']).concat(['cloze'])) : [qt];
+    var order = typeOrder(qt);
     for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], src); if (q) { items.push(q); break; } }
   }
   each(cq, function (q) { items.splice(Math.floor(Math.random() * (items.length + 1)), 0, q); });
@@ -653,7 +674,9 @@ $('opts').addEventListener('click', function (e) {
 });
 
 /* ---------- quiz ---------- */
+/*<core>*/
 function wordOf(key) { return find(words, function (w) { return w.key === key; }); }
+/*</core>*/
 function renderQ() {
   var q = quiz.items[quiz.i];
   $('qnum').textContent = '第 ' + (quiz.i + 1) + ' / ' + quiz.items.length + ' 題';
@@ -737,11 +760,13 @@ function settle(picked, ws, ok) {
   quiz.answers.push({ words: map(ws, function (x) { return x.word; }), ok: ok });
   each(ws, function (x) { record(x.key, x.word, ok); });
 }
+/*<core>*/
 function record(key, word, ok) {
   var s = stats[key] || {};
   stats[key] = { w: word, wrong: (s.wrong || 0) + (ok ? 0 : 1), right: (s.right || 0) + (ok ? 1 : 0), streak: ok ? (s.streak || 0) + 1 : 0, last: ok ? 'r' : 'w', lastSeen: Date.now(), lastWrong: ok ? (s.lastWrong || null) : Date.now() };
   save();
 }
+/*</core>*/
 $('next').addEventListener('click', function () { quiz.i++; quiz.picked = null; if (quiz.i < quiz.items.length) renderQ(); else finish(); });
 $('quit').addEventListener('click', function () { if (quiz && quiz.answers.length) finish(); else { quiz = null; show('setup'); } });
 

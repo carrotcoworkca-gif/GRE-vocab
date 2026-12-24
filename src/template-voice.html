@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="單字語音">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#14110d">
+<title>單字語音測驗</title>
+<style>
+/* always dark, warm and low glare: this page is for tired eyes */
+:root{--bg:#14110d;--ink:#d9cdb8;--mute:#a09480;--key:#2a241c;--a:#33291f;--b:#22302a;--c:#262c38;--d:#36262b;--ok:#3f6b4a;--no:#7a3b30}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.5 -apple-system,"PingFang TC","Heiti TC","Noto Sans TC",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,select{font:inherit;color:var(--ink);background:var(--key);border:0;border-radius:18px;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.screen{position:fixed;top:0;right:0;bottom:0;left:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:10px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.screen.hide,.hide{display:none!important}
+.big{-webkit-flex:1 0 auto;flex:1 0 auto;min-height:180px;width:100%;font-size:64px;font-weight:700;letter-spacing:.1em;text-indent:.1em}
+#home .big{background:var(--b)}
+.tip{color:var(--mute);font-size:18px;margin:12px 6px}
+details{margin:0 6px}
+summary{min-height:56px;line-height:56px;font-size:22px;cursor:pointer}
+label{display:block;margin:0 0 14px;color:var(--mute);font-size:18px}
+select{display:block;width:100%;min-height:56px;margin-top:4px;padding:0 16px;font-size:20px;border-radius:12px}
+a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:0 6px}
+.top{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center;-webkit-flex:none;flex:none;margin-bottom:10px;color:var(--mute);padding-left:8px}
+.top button{min-height:48px;padding:0 22px;border-radius:12px;color:var(--mute)}
+.keys{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:240px;position:relative}
+.k{position:absolute;width:calc(50% - 5px);height:calc(50% - 5px);font-size:130px;font-size:min(38vw,26vh);font-weight:700;line-height:1;border:6px solid transparent;border-radius:26px;padding:0}
+#k0{left:0;top:0;background:var(--a)}
+#k1{right:0;top:0;background:var(--b)}
+#k2{left:0;bottom:0;background:var(--c)}
+#k3{right:0;bottom:0;background:var(--d)}
+.k.on{border-color:var(--ink)}
+.k:disabled{color:var(--ink);opacity:.35;cursor:default}
+.k.ok:disabled{background:var(--ok);opacity:1}
+.k.no:disabled{background:var(--no);opacity:1}
+.foot{-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;margin-top:10px}
+.foot button{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:92px;font-size:28px;font-weight:600}
+.foot button+button{margin-left:10px}
+.score{text-align:center;font-size:88px;font-weight:700;line-height:1.1;margin:10px 0}
+#end .big{min-height:130px;font-size:42px;letter-spacing:0;text-indent:0;margin-bottom:10px;background:var(--b)}
+#end #redo{background:var(--d)}
+#end .foot{margin-top:0}
+@media (max-height:480px){.keys{min-height:150px}.foot button{min-height:60px}.top{margin-bottom:6px}.score{font-size:52px}#end .big{min-height:80px;font-size:32px}}
+#msg{position:fixed;left:16px;right:16px;bottom:120px;background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 18px;text-align:center;z-index:9}
+</style>
+</head>
+<body>
+<main id="home" class="screen">
+  <button id="start" class="big">開始</button>
+  <p class="tip">聽題目和選項，點 A、B、C、D。檢討唸完會自動到下一題。沒有聲音時，請關掉手機的靜音模式並調高音量。</p>
+  <details>
+    <summary>設定</summary>
+    <label>範圍<select id="scope"><option value="all">全部單字</option><option value="weak">弱項前 30 名</option><option value="missed">錯過的字</option><option value="d1">今天新增</option><option value="d3">最近 3 天新增</option><option value="d7">最近 7 天新增</option><option value="d30">最近 30 天新增</option></select></label>
+    <label>題型<select id="qtype"><option value="mix">混合</option><option value="e2c">英翻中</option><option value="c2e">中翻英</option><option value="syn">同義字</option><option value="cloze">例句填空</option></select></label>
+    <label>填空例句來源<select id="src"><option value="mix">全部混合</option><option value="book">書上例句</option><option value="own">自編例句</option><option value="gre">GRE 練習題原文</option></select></label>
+    <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
+    <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
+    <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
+  </details>
+  <a href="./">回文字版</a>
+</main>
+
+<main id="quiz" class="screen hide">
+  <div class="top"><span id="num"></span><button id="quit">結束</button></div>
+  <div class="keys">
+    <button id="k0" class="k">A</button><button id="k1" class="k">B</button><button id="k2" class="k">C</button><button id="k3" class="k">D</button>
+  </div>
+  <div class="foot"><button id="replay">再聽一次</button><button id="next" class="hide">下一題</button></div>
+</main>
+
+<main id="end" class="screen hide">
+  <div id="score" class="score"></div>
+  <button id="redo" class="big">只考錯的字</button>
+  <button id="again" class="big">再考一次</button>
+  <div class="foot"><button id="replay2">再聽一次</button><button id="back">回首頁</button></div>
+</main>
+<div id="msg" class="hide" role="status"></div>
+
+<script>
+var DATA = /*__DATA__*/null;
+</script>
+<script>
+(function () {
+'use strict';
+var msgT = null;
+function toast(t) { $('msg').textContent = t; hide($('msg'), false); clearTimeout(msgT); msgT = setTimeout(function () { hide($('msg'), true); }, 6000); }
+
+/*__CORE__*/
+
+/* ---------- settings ---------- */
+var FIELDS = ['scope', 'qtype', 'src', 'count', 'speed', 'review'];
+var saved = readJSON('vr_voice', {});
+each(FIELDS, function (id) {
+  if (saved[id]) { $(id).value = saved[id]; if ($(id).selectedIndex < 0) $(id).selectedIndex = 0; }
+  $(id).addEventListener('change', function () { saved[id] = $(id).value; lsSet('vr_voice', JSON.stringify(saved)); });
+});
+
+/* ---------- speech: a queue of short Chinese and English pieces ---------- */
+var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
+var voices = { en: null, zh: null };
+function pickVoices() {
+  var vs = synth ? synth.getVoices() || [] : [];
+  function pick(langRe, nameRe) {
+    var l = filter(vs, function (v) { return langRe.test(v.lang); });
+    return find(l, function (v) { return nameRe.test(v.name); }) || find(l, function (v) { return v.localService; }) || l[0] || null;
+  }
+  voices.en = pick(/^en[-_]US/i, /samantha|ava|allison|google us|aria|jenny|natural/i);
+  voices.zh = pick(/^(zh[-_](Hant[-_])?TW|cmn[-_]Hant[-_]TW)/i, /mei-?jia|美佳|google|hsiao|natural/i) || pick(/^(zh[-_](Hans[-_])?CN|cmn)/i, /ting-?ting|google|xiaoxiao/i);
+}
+if (synth) { pickVoices(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoices); else synth.onvoiceschanged = pickVoices; }
+
+var run = 0, pieceT = null, pollT = null, current = null;  /* current keeps the utterance alive until it ends */
+function hush() { run++; clearTimeout(pieceT); clearInterval(pollT); if (synth && (synth.speaking || synth.pending)) { synth.cancel(); return true; } return false; }
+/* piece: {l:'zh'|'en', t:text, p:pause after in ms, k:option key lit while it is read, r:relative rate} */
+function speak(list, done) {
+  var cut = hush(), my = run, i = 0;
+  function step() {
+    if (my !== run) return;
+    if (i >= list.length) { light(-1); if (done) done(); return; }
+    var x = list[i++], over = false;
+    light(x.k == null ? -1 : x.k);
+    function fin() {
+      if (over || my !== run) return;
+      over = true; clearInterval(pollT);
+      pieceT = setTimeout(step, x.p == null ? 150 : x.p);
+    }
+    if (!voices[x.l]) pickVoices();
+    var u = new SpeechSynthesisUtterance(x.t);
+    u.lang = x.l === 'en' ? 'en-US' : 'zh-TW';
+    if (voices[x.l]) { u.voice = voices[x.l]; u.lang = voices[x.l].lang; }
+    u.rate = (x.r || (x.l === 'en' ? 0.88 : 1)) * +$('speed').value;
+    u.onend = fin; u.onerror = fin;
+    current = u;
+    if (synth.paused) synth.resume();
+    synth.speak(u);
+    /* some browsers drop the end event, so also move on once the engine has gone quiet */
+    var quiet = 0;
+    pollT = setInterval(function () { quiet = synth.speaking || synth.pending ? 0 : quiet + 1; if (quiet >= 4) fin(); }, 300);
+  }
+  /* the first piece must start inside the tap itself, or iOS stays silent */
+  if (cut) pieceT = setTimeout(step, 80); else step();
+}
+function zh(t, p, k) { return { l: 'zh', t: t, p: p, k: k }; }
+function en(t, p, k, r) { return { l: 'en', t: t, p: p, k: k, r: r }; }
+function light(k) { each(keys, function (b, i) { if (i === k) b.classList.add('on'); else b.classList.remove('on'); }); }
+
+/* definitions as written, minus marks that would be read aloud as noise */
+function sayDef(d) {
+  return trim(String(d || '').replace(/\b(adj|adv|vt|vi|n|v|a)\.\s*/gi, '').replace(/[（(]/g, '，').replace(/[）)]/g, '，').replace(/[；;]\s*/g, '。').replace(/[\s\/／]+/g, '，').replace(/，+/g, '，').replace(/，(?=。|$)/g, '').replace(/^，/, ''));
+}
+/* a second sense named only in brackets is left for the review */
+function optDef(d) { return sayDef(String(d).replace(/[（(]另有[^）)]*[）)]/g, '')); }
+
+/* ---------- screen lock ---------- */
+var lock = null;
+function stayAwake() {
+  if (!navigator.wakeLock || lock) return;
+  navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }, function () {});
+}
+
+/* ---------- quiz ---------- */
+var keys = [$('k0'), $('k1'), $('k2'), $('k3')];
+var quiz = null, wrongKeys = [], screenNow = 'home', nextT = null, idleT = null, resultList = [];
+function show(v) { screenNow = v; each(['home', 'quiz', 'end'], function (x) { hide($(x), x !== v); }); }
+
+function pool() {
+  var sc = $('scope').value, m = /^d(\d+)$/.exec(sc);
+  if (m) { var from = today(); from.setDate(from.getDate() - (m[1] - 1)); return filter(words, function (w) { var d = localDate(w.date); return d && d >= from; }); }
+  if (sc === 'missed') return filter(words, isMissed);
+  if (sc === 'weak') { var l = filter(words, function (w) { return weakScore(w) > 0; }); l.sort(function (a, b) { return weakScore(b) - weakScore(a); }); return l.slice(0, 30); }
+  return words.slice();
+}
+function build(list) {
+  var n = +$('count').value, items = [], ordered = familyLast(pickWeighted(list));
+  for (var i = 0; i < ordered.length && items.length < n; i++) {
+    var order = typeOrder($('qtype').value);
+    for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], $('src').value); if (q) { items.push(q); break; } }
+  }
+  return items;
+}
+/* problems are both shown and read out */
+function tell(t) { toast(t); if (synth) speak([zh(t)]); }
+function start(list) {
+  if (!synth) { toast('這個瀏覽器沒有語音功能，請改用 Safari 或 Chrome 開啟。'); return; }
+  if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。'); return; }
+  var items = build(list);
+  if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。'); return; }
+  var s = $('scope');
+  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + s.options[s.selectedIndex].text };
+  stayAwake(); show('quiz'); ask();
+}
+
+function questionPieces(q) {
+  var out = [zh('第 ' + (quiz.i + 1) + ' 題', 200)];
+  if (q.type === 'e2c') out.push(zh('英翻中', 250), en(q.prompt, 500, null, 0.75), en(q.prompt, 600, null, 0.75));
+  else if (q.type === 'c2e') out.push(zh('中翻英', 250), zh(sayDef(q.prompt), 600));
+  else if (q.type === 'syn') {
+    var sense = /（取「(.*)」義）/.exec(q.label);
+    out.push(zh('同義字', 250), en(q.prompt, 500, null, 0.75), en(q.prompt, sense ? 300 : 600, null, 0.75));
+    if (sense) out.push(zh('取，' + sayDef(sense[1]) + '，的意思', 600));
+  } else {
+    var src = /（(.*)）/.exec(q.label);
+    out.push(zh('例句填空，' + (src ? src[1] : ''), 300), en(q.prompt.replace(/\s*_____\s*/, ', blank, ').replace(/^, /, '').replace(/, (?=[.,;:?!])/, ''), 700));
+  }
+  each(q.opts, function (o, i) {
+    out.push(zh('ABCD'.charAt(i), 120, i), q.type === 'e2c' ? zh(optDef(o), 450, i) : en(o, 450, i, 0.78));
+  });
+  return out;
+}
+function optWord(q, o) {
+  if (o === q.ans && q.type !== 'syn') return wordOf(q.key);
+  if (q.refs) return wordOf(q.refs[o]);
+  if (q.type === 'e2c') return find(words, function (x) { return x.def === o; });
+  return find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
+}
+/* word, meaning (book or own, as filed) */
+function wordPieces(w, k) {
+  return [en(w.word, 250, k, 0.75), zh((w.src === 'syn' ? '自編釋義，' : '書上釋義，') + sayDef(w.def), 450, k)];
+}
+function reviewPieces(q, idx) {
+  var ai = q.opts.indexOf(q.ans), ok = idx === ai, w = wordOf(q.key), out = [];
+  out.push(zh(ok ? '答對' : '答錯，答案是 ' + 'ABCD'.charAt(ai), 300, ai));
+  out = out.concat(wordPieces(w, ai));
+  if (q.type === 'syn') {
+    out.push(zh('同義字', 150, ai));
+    var a = optWord(q, q.ans);
+    out = out.concat(a ? wordPieces(a, ai) : [en(q.ans, 450, ai, 0.75)]);
+  }
+  if (q.type === 'cloze') out.push(zh('完整句子', 200, ai), en(q.prompt.replace('_____', q.ans), 500, ai));
+  else {
+    var ex = w.book ? ['書上例句', w.book] : w.own ? ['自編例句', w.own] : w.gre ? ['GRE 練習題原文', w.gre] : null;
+    if (ex) out.push(zh(ex[0], 200, ai), en(ex[1], 500, ai));
+  }
+  each(q.opts, function (o, i) {
+    if (i === ai || (i !== idx && $('review').value !== 'full')) return;
+    var x = optWord(q, o);
+    out.push(zh((i === idx ? '你選的 ' : '') + 'ABCD'.charAt(i), 150, i));
+    if (x) out = out.concat(wordPieces(x, i)); else out.push(en(o, 200, i, 0.75), zh('單字庫沒有這個字的資料', 400, i));
+  });
+  return out;
+}
+
+function ask() {
+  var q = quiz.items[quiz.i];
+  quiz.picked = null;
+  clearTimeout(nextT);
+  $('num').textContent = (quiz.i + 1) + ' / ' + quiz.items.length;
+  each(keys, function (b) { b.disabled = false; b.classList.remove('ok'); b.classList.remove('no'); });
+  hide($('next'), true);
+  read(q, true);
+}
+/* read the question; if nobody answers for a while, read it once more */
+function read(q, again) {
+  clearTimeout(idleT);
+  speak(questionPieces(q), function () { if (again) idleT = setTimeout(function () { read(q, false); }, 15000); });
+}
+function answer(idx) {
+  if (!quiz || quiz.picked != null) return;
+  var q = quiz.items[quiz.i], ok = q.opts[idx] === q.ans, w = wordOf(q.key);
+  quiz.picked = idx; quiz.done++;
+  clearTimeout(idleT);
+  each(keys, function (b, i) { b.disabled = true; if (q.opts[i] === q.ans) b.classList.add('ok'); else if (i === idx) b.classList.add('no'); });
+  if (ok) quiz.right++; else quiz.wrong.push(w);
+  record(q.key, w.word, ok);
+  hide($('next'), false);
+  /* a double tap must not skip the review */
+  $('next').disabled = true; setTimeout(function () { $('next').disabled = false; }, 700);
+  review();
+}
+function review() {
+  clearTimeout(nextT);
+  speak(reviewPieces(quiz.items[quiz.i], quiz.picked), function () { nextT = setTimeout(advance, 1200); });
+}
+function advance() {
+  clearTimeout(nextT);
+  if (!quiz || quiz.picked == null) return;
+  quiz.i++;
+  if (quiz.i < quiz.items.length) ask(); else finish();
+}
+function finish() {
+  clearTimeout(nextT); clearTimeout(idleT);
+  var q = quiz; quiz = null;
+  if (!q.done) { hush(); show('home'); return; }
+  sessions.unshift({ at: Date.now(), n: q.done, right: q.right, wrong: map(q.wrong, function (w) { return w.word; }), mode: q.mode });
+  if (sessions.length > 300) sessions.length = 300;
+  save();
+  wrongKeys = map(q.wrong, function (w) { return w.key; });
+  $('score').textContent = q.right + ' / ' + q.done;
+  hide($('redo'), !q.wrong.length);
+  show('end');
+  resultList = [zh('測驗結束。' + q.done + ' 題答對 ' + q.right + ' 題。' + (q.wrong.length ? '錯的字' : ''), 300)];
+  each(q.wrong, function (w) { resultList.push(en(w.word, 200, null, 0.75), zh(sayDef(w.def), 400)); });
+  speak(resultList);
+}
+
+each(keys, function (b, i) { b.addEventListener('click', function () { answer(i); }); });
+$('start').addEventListener('click', function () { start(pool()); });
+$('again').addEventListener('click', function () { start(pool()); });
+$('redo').addEventListener('click', function () { start(filter(words, function (w) { return inArr(wrongKeys, w.key); })); });
+$('back').addEventListener('click', function () { hush(); show('home'); });
+$('quit').addEventListener('click', finish);
+$('next').addEventListener('click', advance);
+$('replay').addEventListener('click', function () { if (quiz.picked == null) read(quiz.items[quiz.i], true); else review(); });
+$('replay2').addEventListener('click', function () { speak(resultList); });
+document.addEventListener('keydown', function (e) {
+  if (screenNow !== 'quiz' || e.repeat) return;
+  var k = (e.key || '').toLowerCase(), i = 'abcd1234'.indexOf(k);
+  if (k.length === 1 && i >= 0) answer(i % 4);
+  else if (k === 'r') $('replay').click();
+});
+/* leaving the page silences it; coming back reads the current question or review again */
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { clearTimeout(nextT); clearTimeout(idleT); hush(); }
+  else if (quiz) { stayAwake(); $('replay').click(); }
+});
+window.addEventListener('pagehide', function () { hush(); });
+save();
+})();
+</script>
+</body>
+</html>

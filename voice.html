@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="單字語音">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#14110d">
+<title>單字語音測驗</title>
+<style>
+/* always dark, warm and low glare: this page is for tired eyes */
+:root{--bg:#14110d;--ink:#d9cdb8;--mute:#a09480;--key:#2a241c;--a:#33291f;--b:#22302a;--c:#262c38;--d:#36262b;--ok:#3f6b4a;--no:#7a3b30}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.5 -apple-system,"PingFang TC","Heiti TC","Noto Sans TC",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,select{font:inherit;color:var(--ink);background:var(--key);border:0;border-radius:18px;-webkit-appearance:none;appearance:none;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.screen{position:fixed;top:0;right:0;bottom:0;left:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;padding:10px;padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.screen.hide,.hide{display:none!important}
+.big{-webkit-flex:1 0 auto;flex:1 0 auto;min-height:180px;width:100%;font-size:64px;font-weight:700;letter-spacing:.1em;text-indent:.1em}
+#home .big{background:var(--b)}
+.tip{color:var(--mute);font-size:18px;margin:12px 6px}
+details{margin:0 6px}
+summary{min-height:56px;line-height:56px;font-size:22px;cursor:pointer}
+label{display:block;margin:0 0 14px;color:var(--mute);font-size:18px}
+select{display:block;width:100%;min-height:56px;margin-top:4px;padding:0 16px;font-size:20px;border-radius:12px}
+a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:0 6px}
+.top{display:-webkit-flex;display:flex;-webkit-justify-content:space-between;justify-content:space-between;-webkit-align-items:center;align-items:center;-webkit-flex:none;flex:none;margin-bottom:10px;color:var(--mute);padding-left:8px}
+.top button{min-height:48px;padding:0 22px;border-radius:12px;color:var(--mute)}
+.keys{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:240px;position:relative}
+.k{position:absolute;width:calc(50% - 5px);height:calc(50% - 5px);font-size:130px;font-size:min(38vw,26vh);font-weight:700;line-height:1;border:6px solid transparent;border-radius:26px;padding:0}
+#k0{left:0;top:0;background:var(--a)}
+#k1{right:0;top:0;background:var(--b)}
+#k2{left:0;bottom:0;background:var(--c)}
+#k3{right:0;bottom:0;background:var(--d)}
+.k.on{border-color:var(--ink)}
+.k:disabled{color:var(--ink);opacity:.35;cursor:default}
+.k.ok:disabled{background:var(--ok);opacity:1}
+.k.no:disabled{background:var(--no);opacity:1}
+.foot{-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;margin-top:10px}
+.foot button{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:92px;font-size:28px;font-weight:600}
+.foot button+button{margin-left:10px}
+.score{text-align:center;font-size:88px;font-weight:700;line-height:1.1;margin:10px 0}
+#end .big{min-height:130px;font-size:42px;letter-spacing:0;text-indent:0;margin-bottom:10px;background:var(--b)}
+#end #redo{background:var(--d)}
+#end .foot{margin-top:0}
+@media (max-height:480px){.keys{min-height:150px}.foot button{min-height:60px}.top{margin-bottom:6px}.score{font-size:52px}#end .big{min-height:80px;font-size:32px}}
+#msg{position:fixed;left:16px;right:16px;bottom:120px;background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 18px;text-align:center;z-index:9}
+</style>
+</head>
+<body>
+<main id="home" class="screen">
+  <button id="start" class="big">開始</button>
+  <p class="tip">聽題目和選項，點 A、B、C、D。檢討唸完會自動到下一題。沒有聲音時，請關掉手機的靜音模式並調高音量。</p>
+  <details>
+    <summary>設定</summary>
+    <label>範圍<select id="scope"><option value="all">全部單字</option><option value="weak">弱項前 30 名</option><option value="missed">錯過的字</option><option value="d1">今天新增</option><option value="d3">最近 3 天新增</option><option value="d7">最近 7 天新增</option><option value="d30">最近 30 天新增</option></select></label>
+    <label>題型<select id="qtype"><option value="mix">混合</option><option value="e2c">英翻中</option><option value="c2e">中翻英</option><option value="syn">同義字</option><option value="cloze">例句填空</option></select></label>
+    <label>填空例句來源<select id="src"><option value="mix">全部混合</option><option value="book">書上例句</option><option value="own">自編例句</option><option value="gre">GRE 練習題原文</option></select></label>
+    <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
+    <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
+    <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
+  </details>
+  <a href="./">回文字版</a>
+</main>
+
+<main id="quiz" class="screen hide">
+  <div class="top"><span id="num"></span><button id="quit">結束</button></div>
+  <div class="keys">
+    <button id="k0" class="k">A</button><button id="k1" class="k">B</button><button id="k2" class="k">C</button><button id="k3" class="k">D</button>
+  </div>
+  <div class="foot"><button id="replay">再聽一次</button><button id="next" class="hide">下一題</button></div>
+</main>
+
+<main id="end" class="screen hide">
+  <div id="score" class="score"></div>
+  <button id="redo" class="big">只考錯的字</button>
+  <button id="again" class="big">再考一次</button>
+  <div class="foot"><button id="replay2">再聽一次</button><button id="back">回首頁</button></div>
+</main>
+<div id="msg" class="hide" role="status"></div>
+
+<script>
+var DATA = {"words":[{"word":"trite","pos":"a.","def":"陳腐的 老套的","head":"banal","syn":"banal, vapid","own":"The movie ended with a trite message about love.","date":"2026-12-19","src":"syn"},{"word":"vapid","pos":"a.","def":"乏味的 空洞的","head":"banal","syn":"banal, trite","own":"The talk show was full of vapid chatter.","date":"2026-12-19","src":"syn"},{"word":"scourge","pos":"n.","def":"禍害 災難","head":"bane","syn":"bane","own":"Malaria remains a scourge in many poor regions.","date":"2026-12-19","src":"syn"},{"word":"subside","pos":"v.","def":"平息 消退","head":"abate","syn":"abate","own":"The floodwaters slowly began to subside.","date":"2026-12-19","src":"syn"},{"word":"censure","pos":"v. / n.","def":"譴責 責難","head":"lambaste","syn":"lambaste, castigate, chastise","own":"The senator was censured for his conduct.","date":"2026-12-19","src":"syn"},{"word":"castigate","pos":"v.","def":"嚴厲批評 懲戒","head":"lambaste","syn":"lambaste, censure, chastise","own":"The coach castigated the players for their laziness.","date":"2026-12-19","src":"syn"},{"word":"chastise","pos":"v.","def":"責罵 懲罰","head":"lambaste","syn":"lambaste, censure, castigate","own":"She chastised her son for lying.","date":"2026-12-19","src":"syn"},{"word":"pugnacious","pos":"a.","def":"好鬥的 愛爭吵的","head":"bellicose","syn":"bellicose, belligerent","own":"The pugnacious boy was always getting into fights.","date":"2026-12-19","src":"syn"},{"word":"boon","pos":"n.","def":"恩惠 福音","head":"bonanza","syn":"bonanza","own":"The new subway line is a boon to commuters.","date":"2026-12-19","src":"syn"},{"word":"innocuous","pos":"a.","def":"無害的 無惡意的","head":"benign","syn":"benign, anodyne","own":"It was an innocuous question, but she got angry.","date":"2026-12-19","src":"syn"},{"word":"anodyne","pos":"a.","def":"無害的 不會冒犯人的（另有「止痛藥」n. 義）","head":"benign","syn":"benign, innocuous","own":"The report was written in anodyne language to avoid controversy.","date":"2026-12-19","src":"syn"},{"word":"munificence","pos":"n.","def":"慷慨 大方","head":"bounty","syn":"bounty, magnanimity","own":"The museum was built through the munificence of a local family.","date":"2026-12-19","src":"syn"},{"word":"magnanimity","pos":"n.","def":"寬宏大量","head":"bounty","syn":"bounty, munificence","own":"She showed magnanimity by forgiving her rival.","date":"2026-12-19","src":"syn"},{"word":"suave","pos":"a.","def":"溫文有禮的 圓滑的","head":"debonair","syn":"debonair, urbane, nonchalant","own":"The suave host greeted every guest by name.","date":"2026-12-19","src":"syn"},{"word":"urbane","pos":"a.","def":"文雅的 有教養的","head":"debonair","syn":"debonair, suave, nonchalant","own":"His urbane manner charmed everyone at dinner.","date":"2026-12-19","src":"syn"},{"word":"nonchalant","pos":"a.","def":"冷靜的 若無其事的","head":"debonair","syn":"debonair, suave, urbane","own":"He gave a nonchalant shrug when he lost the game.","date":"2026-12-19","src":"syn"},{"word":"permeate","pos":"v.","def":"滲透 瀰漫","head":"imbue","syn":"imbue","own":"The smell of coffee permeated the house.","date":"2026-12-19","src":"syn"},{"word":"unequivocal","pos":"a.","def":"明確的 毫不含糊的","head":"explicit","syn":"explicit","own":"Her answer was an unequivocal no.","date":"2026-12-19","src":"syn"},{"word":"entreat","pos":"v.","def":"懇求","head":"supplicate","syn":"supplicate, beseech","own":"She entreated him to stay a little longer.","date":"2026-12-19","src":"syn"},{"word":"beseech","pos":"v.","def":"懇求 哀求","head":"supplicate","syn":"supplicate, entreat","own":"I beseech you to listen to me.","date":"2026-12-19","src":"syn"},{"word":"embroil","pos":"v.","def":"使捲入（糾紛）","head":"implicate","syn":"implicate","own":"The company became embroiled in a legal battle.","date":"2026-12-19","src":"syn"},{"word":"philistine","pos":"n. / a.","def":"庸俗之人；庸俗的","head":"boor","syn":"boor","own":"Only a philistine would call this painting ugly.","date":"2026-12-19","src":"syn"},{"word":"obtuse","pos":"a.","def":"遲鈍的 愚笨的（另有「鈍角的」義）","head":"bovine","syn":"bovine","own":"He was too obtuse to understand the joke.","date":"2026-12-19","src":"syn"},{"word":"pastoral","pos":"a.","def":"田園的 鄉村的（另有「牧師的」義）","head":"bucolic","syn":"bucolic, idyllic","own":"The painting shows a pastoral scene of sheep and hills.","date":"2026-12-19","src":"syn"},{"word":"idyllic","pos":"a.","def":"田園詩般的 恬靜美好的","head":"bucolic","syn":"bucolic, pastoral","own":"They spent an idyllic summer by the lake.","date":"2026-12-19","src":"syn"},{"word":"dissolute","pos":"a.","def":"放蕩的","head":"decadent","syn":"decadent, debauched, depraved","own":"He came to regret his dissolute youth.","date":"2026-12-19","src":"syn"},{"word":"debauched","pos":"a.","def":"放蕩的 墮落的","head":"decadent","syn":"decadent, dissolute, depraved","own":"The debauched king spent all the money on parties.","date":"2026-12-19","src":"syn"},{"word":"depraved","pos":"a.","def":"墮落的 邪惡的","head":"decadent","syn":"decadent, dissolute, debauched","own":"Only a depraved mind could plan such a crime.","date":"2026-12-19","src":"syn"},{"word":"shrewd","pos":"a.","def":"精明的","head":"canny","syn":"canny, astute, perspicacious","own":"She is a shrewd businesswoman.","date":"2026-12-19","src":"syn"},{"word":"astute","pos":"a.","def":"敏銳的 精明的","head":"canny","syn":"canny, shrewd, perspicacious","own":"An astute reader will notice the hidden clue.","date":"2026-12-19","src":"syn"},{"word":"perspicacious","pos":"a.","def":"敏銳的 有洞察力的","head":"canny","syn":"canny, shrewd, astute","own":"The perspicacious critic saw the film's flaws immediately.","date":"2026-12-19","src":"syn"},{"word":"wily","pos":"a.","def":"狡猾的 詭計多端的","head":"cunning","syn":"cunning, crafty","own":"The wily old fox escaped again.","date":"2026-12-19","src":"syn"},{"word":"crafty","pos":"a.","def":"狡猾的 詭詐的","head":"cunning","syn":"cunning, wily","own":"The crafty salesman talked us into buying it.","date":"2026-12-19","src":"syn"},{"word":"forthright","pos":"a.","def":"直率的 坦率的","head":"candid","syn":"candid","own":"She gave a forthright answer to every question.","date":"2026-12-20","src":"syn"},{"word":"inflammatory","pos":"a.","def":"煽動性的 激起憤怒的","head":"incendiary","syn":"（煽動的）incendiary","own":"The politician was criticized for his inflammatory speech.","date":"2026-12-20","src":"syn"},{"word":"irate","pos":"a.","def":"憤怒的 生氣的","head":"incensed","syn":"incensed","own":"An irate customer demanded to see the manager.","date":"2026-12-20","src":"syn"},{"word":"revoke","pos":"v.","def":"撤銷 廢除","head":"recant","syn":"recant, renounce, disavow","own":"The city revoked the restaurant's license.","date":"2026-12-22","src":"syn"},{"word":"renounce","pos":"v.","def":"聲明放棄 斷絕關係","head":"recant","syn":"recant, revoke, disavow","own":"He renounced his claim to the throne.","date":"2026-12-22","src":"syn"},{"word":"disavow","pos":"v.","def":"否認 撇清關係","head":"recant","syn":"recant, revoke, renounce","own":"The party leader disavowed the senator's remarks.","date":"2026-12-22","src":"syn"},{"word":"allure","pos":"n.","def":"魅力 誘惑力","head":"enchantment","syn":"enchantment","own":"Few actors can resist the allure of fame.","date":"2026-12-22","src":"syn"},{"word":"carping","pos":"a.","def":"挑剔的 吹毛求疵的","head":"captious","syn":"captious, quibbling, caviling","own":"He grew tired of his carping critics.","date":"2026-12-22","src":"syn"},{"word":"quibbling","pos":"a.","def":"在小事上爭辯的 挑剔的","head":"captious","syn":"captious, carping, caviling","own":"The meeting was delayed by quibbling objections over wording.","date":"2026-12-22","src":"syn"},{"word":"caviling","pos":"a.","def":"無端挑剔的 吹毛求疵的","head":"captious","syn":"captious, carping, quibbling","own":"The caviling reviewer complained about every comma.","date":"2026-12-22","src":"syn"},{"word":"commodious","pos":"a.","def":"寬敞的","head":"capacious","syn":"capacious","own":"They moved into a commodious house with six bedrooms.","date":"2026-12-22","src":"syn"},{"word":"impropriety","pos":"n.","def":"不得體 不當行為","head":"gaffe","syn":"gaffe","own":"The official denied any financial impropriety.","date":"2026-12-22","src":"syn"},{"word":"impressionable","pos":"a.","def":"易受影響的 易受感染的","head":"susceptible","syn":"susceptible","own":"Advertising has a strong effect on impressionable teenagers.","date":"2026-12-22","src":"syn"},{"word":"the ethos of","pos":"n.","def":"（某群體或時代的）精神特質 風氣","own":"The ethos of the startup is to move fast and take risks.","date":"2026-12-23","src":"syn"},{"word":"steeped in","pos":"a.","def":"浸淫於 充滿（傳統、知識等）","head":"be steeped in","own":"The town is steeped in history.","date":"2026-12-23","src":"syn"},{"word":"derivative in","pos":"a.","def":"在（某方面）缺乏原創性 模仿他人","head":"be derivative in；derivative (a. 衍生的 無創意的)","own":"The novel is derivative in its plot, borrowing heavily from earlier works.","date":"2026-12-23","src":"syn"},{"word":"overshadow","pos":"v.","def":"使相形失色 蒙上陰影 掩蓋","own":"Her achievements were overshadowed by her brother's fame.","date":"2026-12-23","gre":"It is refreshing to read a book about our planet by an author who does not allow facts to be overshadowed by politics: well aware of the political disputes about the effects of human activities on climate and biodiversity, this author does not permit them to obscure his comprehensive description of what we know about our biosphere.","src":"syn"},{"word":"invalidate","pos":"v.","def":"使無效 推翻","own":"The new evidence invalidated the earlier conclusion.","date":"2026-12-23","src":"syn"},{"word":"obscure","pos":"v. / a.","def":"v. 使模糊 掩蓋；a. 晦澀的 不知名的","own":"Heavy fog obscured the road ahead.","date":"2026-12-23","gre":"It is refreshing to read a book about our planet by an author who does not allow facts to be overshadowed by politics: well aware of the political disputes about the effects of human activities on climate and biodiversity, this author does not permit them to obscure his comprehensive description of what we know about our biosphere.","src":"syn"},{"word":"underscore","pos":"v.","def":"強調","own":"The report underscores the need for more research.","date":"2026-12-23","src":"syn"},{"word":"superficiality","pos":"n.","def":"膚淺 表面性","head":"superficial (a. 膚淺的 表面的)","own":"Critics pointed to the superficiality of his analysis.","date":"2026-12-23","gre":"He emphasizes the enormous gaps in our knowledge, the sparseness of our observations, and the superficiality of our theories, calling attention to the many aspects of planetary evolution that must be better understood before we can accurately diagnose the condition of our planet.","src":"syn"},{"word":"temperance","pos":"n.","def":"節制 自制","own":"He showed temperance in eating and drinking.","date":"2026-12-23","src":"syn"},{"word":"notoriety","pos":"n.","def":"惡名 臭名遠播","head":"notorious (a. 惡名昭彰的)","own":"The scandal brought the senator national notoriety.","date":"2026-12-23","src":"syn"},{"word":"eminence","pos":"n.","def":"顯赫 卓越的地位","head":"eminent (a. 顯赫的 卓越的)","own":"She rose to eminence as a research scientist.","date":"2026-12-23","gre":"Vain and prone to violence, Caravaggio could not handle success: the more his eminence as an artist increased, the more tumultuous his life became.","src":"syn"},{"word":"tumultuous","pos":"a.","def":"喧鬧的 混亂動盪的","own":"The country went through a tumultuous decade.","date":"2026-12-23","gre":"Vain and prone to violence, Caravaggio could not handle success: the more his eminence as an artist increased, the more tumultuous his life became.","src":"syn"},{"word":"providential","pos":"a.","def":"幸運的 天意的","head":"providence (n. 天意 天佑)","own":"By a providential stroke of luck, the rain stopped just before the outdoor wedding began.","date":"2026-12-23","src":"syn"},{"word":"grade into","pos":"v.","def":"逐漸轉變為 漸次融入","own":"At sunset, the orange sky grades into deep purple.","date":"2026-12-23","gre":"In parts of the Arctic, the land grades into the landfast ice so imperceptibly that you can walk off the coast and not know you are over the hidden sea.","src":"syn"},{"word":"imperceptibly","pos":"adv.","def":"察覺不出地 極細微地","head":"imperceptible (a. 察覺不出的 細微的)","own":"The hour hand moves imperceptibly around the clock.","date":"2026-12-23","gre":"In parts of the Arctic, the land grades into the landfast ice so imperceptibly that you can walk off the coast and not know you are over the hidden sea.","src":"syn"},{"word":"precariously","pos":"adv.","def":"岌岌可危地 不穩地","head":"precarious (a. 不穩的 危險的)","own":"The car hung precariously over the edge of the cliff.","date":"2026-12-23","src":"syn"},{"word":"pioneering","pos":"a.","def":"開創性的 先驅的","syn":"innovative","own":"Her pioneering research changed how we treat cancer.","date":"2026-12-23","gre":"Although it does contain some pioneering ideas, one would hardly characterize the work as original.","src":"syn"},{"word":"orthodox","pos":"a.","def":"正統的 傳統的 保守的","syn":"conventional","own":"He took an orthodox approach, following the textbook step by step.","date":"2026-12-23","src":"syn"},{"word":"eccentric","pos":"a.","def":"古怪的 異於常人的","own":"The eccentric professor wore a cape to every lecture.","date":"2026-12-23","src":"syn"},{"word":"trifling","pos":"a.","def":"微不足道的 瑣碎的","own":"They argued over a trifling sum of five dollars.","date":"2026-12-23","src":"syn"},{"word":"technocrat","pos":"n.","def":"技術官僚（以專業技術掌權的官員）","own":"The government hired technocrats to fix the economy.","date":"2026-12-23","gre":"It was her view that the country's problems had been exacerbated by foreign technocrats, so that to ask for such assistance again would be counterproductive.","src":"syn"},{"word":"ameliorate","pos":"v.","def":"改善 減輕","own":"New policies helped ameliorate poverty in rural areas.","date":"2026-12-23","src":"syn"},{"word":"ascertain","pos":"v.","def":"查明 確定","own":"Police are trying to ascertain the cause of the fire.","date":"2026-12-23","src":"syn"},{"word":"exacerbate","pos":"v.","def":"使惡化 加劇","own":"Scratching will only exacerbate the rash.","date":"2026-12-23","gre":"It was her view that the country's problems had been exacerbated by foreign technocrats, so that to ask for such assistance again would be counterproductive.","synx":"worsen","src":"syn"},{"word":"balloon","pos":"v.","def":"膨脹","root":"ball, bol: throw","synx":"inflate, soar, surge","own":"The cost of the project ballooned after the delays.","date":"2026-12-19"},{"word":"hyperbole","pos":"n.","def":"誇張","root":"ball, bol: throw","synx":"exaggeration, overstatement","own":"Calling it the worst movie ever made is pure hyperbole.","date":"2026-12-19"},{"word":"banal","pos":"a.","def":"平庸的 陳腐的","root":"ban: forbid","syn":"trite, vapid","synx":"stale","deriv":"banality","own":"The speech was full of banal remarks about hard work.","date":"2026-12-19"},{"word":"bane","pos":"n.","def":"剋星 禍害","root":"ban: forbid","syn":"scourge","synx":"ruination","own":"Traffic jams are the bane of city commuters.","date":"2026-12-19"},{"word":"abate","pos":"v.","def":"緩和 減輕","root":"bat: beat","syn":"subside","synx":"slacken, recede","own":"We waited for the storm to abate before driving home.","date":"2026-12-19"},{"word":"lambaste","pos":"v.","def":"痛斥 嚴厲抨擊","root":"bat: beat","syn":"censure, castigate, chastise","own":"The critic lambasted the film for its weak plot.","date":"2026-12-19"},{"word":"rebellious","pos":"a.","def":"反叛的 叛逆的","root":"bel: war","synx":"insurgent, mutinous","deriv":"rebel","own":"The rebellious teenager refused to follow any rules.","date":"2026-12-19"},{"word":"bellicose","pos":"a.","def":"好鬥的 好戰的","root":"bel: war","syn":"pugnacious, belligerent","synx":"militant","deriv":"bellicosity","own":"His bellicose remarks made the negotiations even harder.","date":"2026-12-19"},{"word":"belligerent","pos":"a. / n.","def":"a. 好戰的 交戰的；n. 交戰國 參與鬥毆者","root":"bel: war","deriv":"belligerency","own":"The belligerent customer started shouting at the staff.","date":"2026-12-19"},{"word":"antebellum","pos":"a.","def":"戰前的","root":"bel: war","synx":"prewar","own":"They toured an antebellum mansion in Georgia.","date":"2026-12-19"},{"word":"bonanza","pos":"n.","def":"發財機遇;大量的好東西","root":"bene, bon: good","syn":"boon","synx":"windfall, godsend","own":"The new oil field turned out to be a bonanza for the town.","date":"2026-12-19"},{"word":"benign","pos":"a.","def":"良性的 無害的","root":"bene, bon: good","syn":"innocuous, anodyne","deriv":"benignity","own":"Luckily, the doctor said the tumor was benign.","date":"2026-12-19"},{"word":"bounty","pos":"n.","def":"慷慨餽贈","root":"bene, bon: good","syn":"munificence, magnanimity","synx":"generosity","deriv":"bountiful","own":"The refugees were grateful for the bounty of their neighbors.","date":"2026-12-19"},{"word":"debonair","pos":"a.","def":"瀟灑 無憂無慮 溫文儒雅","root":"bene, bon: good","syn":"suave, urbane, nonchalant","own":"He looked debonair in his new suit.","date":"2026-12-19"},{"word":"bevy","pos":"n.","def":"一批 一群","root":"bev, bib: drink","synx":"congregation, gathering","own":"A bevy of reporters waited outside the courthouse.","date":"2026-12-19"},{"word":"imbue","pos":"v.","def":"滲透 渲染","root":"bev, bib: drink","syn":"permeate","synx":"infuse, saturate","own":"Her paintings are imbued with a sense of calm.","date":"2026-12-19"},{"word":"sober","pos":"a.","def":"清醒的 理性的","root":"bev, bib: drink","synx":"sensible, rational, reasonable","deriv":"sobriety","own":"We need a sober look at the costs before we decide.","date":"2026-12-19"},{"word":"imbibe","pos":"v.","def":"飲 吸收","root":"bev, bib: drink","synx":"absorb, assimilate, ingest","own":"Children imbibe their parents' values without realizing it.","date":"2026-12-19"},{"word":"bifurcate","pos":"v.","def":"分支 分岔","root":"bi: two","synx":"diverge, fork, split","deriv":"bifurcation","own":"The road bifurcates just past the bridge.","date":"2026-12-19"},{"word":"bilingual","pos":"a.","def":"雙語的","root":"bi: two","own":"She grew up bilingual in English and Spanish.","date":"2026-12-19"},{"word":"symbiosis","pos":"n.","def":"共生 互利","root":"bio: life","own":"The bird and the rhino live in symbiosis.","date":"2026-12-19"},{"word":"biodegradable","pos":"a.","def":"可細菌分解的","root":"bio: life","own":"These bags are made from biodegradable plastic.","date":"2026-12-19"},{"word":"supple","pos":"a.","def":"柔軟的 可彎曲的","root":"ble, ple, plic: bend, fold","syn":"pliable","synx":"pliant, flexible","own":"Daily yoga keeps your body supple.","date":"2026-12-19"},{"word":"explicit","pos":"a.","def":"明確的 清楚的","root":"ble, ple, plic: bend, fold","syn":"unequivocal","synx":"unambiguous, distinct","own":"The instructions were explicit about the deadline.","date":"2026-12-19"},{"word":"deploy","pos":"v.","def":"部屬 運用","root":"ble, ple, plic: bend, fold","synx":"position, post, employ","own":"The company deployed new software across all its offices.","date":"2026-12-19"},{"word":"exploit","pos":"v.","def":"利用","root":"ble, ple, plic: bend, fold","synx":"utilize, manipulate","own":"She exploited every chance to practice her English.","date":"2026-12-19"},{"word":"inexplicable","pos":"a.","def":"無法解釋的 難以理解的","root":"ble, ple, plic: bend, fold","synx":"unaccountable, incomprehensible","own":"For some inexplicable reason, the file disappeared.","date":"2026-12-19"},{"word":"compliance","pos":"n.","def":"順從 遵從","root":"ble, ple, plic: bend, fold","synx":"conformity, accordance, adherence","own":"All products must be in compliance with safety rules.","date":"2026-12-19"},{"word":"duplicity","pos":"n.","def":"兩面手法 欺騙","root":"ble, ple, plic: bend, fold","synx":"fraud, deceit, deviousness","own":"He was shocked by his partner's duplicity.","date":"2026-12-19"},{"word":"implicit","pos":"a.","def":"a. 暗示的 未明言的；a. 無疑問的 無保留的","root":"ble, ple, plic: bend, fold","synx":"（無疑問的 無保留的）absolute, unqualified, unconditional","own":"There was an implicit warning in his words.","date":"2026-12-19"},{"word":"inapplicable","pos":"a.","def":"不適用的","root":"ble, ple, plic: bend, fold","synx":"irrelevant, unrelated, extraneous","own":"That rule is inapplicable to part-time workers.","date":"2026-12-19"},{"word":"replicate","pos":"v.","def":"複製","root":"ble, ple, plic: bend, fold","synx":"copy, duplicate, reproduce","own":"Other scientists could not replicate the results.","date":"2026-12-19"},{"word":"supplicate","pos":"v.","def":"懇求 祈願","root":"ble, ple, plic: bend, fold","syn":"entreat, beseech","synx":"petition","own":"The prisoners supplicated the king for mercy.","date":"2026-12-19"},{"word":"implicate","pos":"v.","def":"牽連到 捲入","root":"ble, ple, plic: bend, fold","syn":"embroil","synx":"involve, enmesh","own":"The evidence implicated the mayor in the scandal.","date":"2026-12-19"},{"word":"perplex","pos":"v.","def":"使困惑 使不解","root":"ble, ple, plic: bend, fold","synx":"puzzle, bewilder, mystify","own":"The question perplexed even the teacher.","date":"2026-12-19"},{"word":"pliable","pos":"a.","def":"柔軟有彈性","root":"ble, ple, plic: bend, fold","syn":"supple","synx":"flexible, pliant","own":"Warm the clay until it becomes pliable.","date":"2026-12-19"},{"word":"boor","pos":"n.","def":"鄉巴佬 老粗","root":"bov: cow","syn":"philistine","synx":"lout, oaf","deriv":"boorish","own":"Only a boor would take a phone call during a funeral.","date":"2026-12-19"},{"word":"bovine","pos":"a.","def":"牛科動物的 遲鈍的","root":"bov: cow","syn":"obtuse","synx":"stupid, ignorant","own":"He stared at me with a bovine expression.","date":"2026-12-19"},{"word":"bucolic","pos":"a.","def":"田園的 鄉村的","root":"bov: cow","syn":"pastoral, idyllic","synx":"rural","own":"They moved to a bucolic village far from the city.","date":"2026-12-19"},{"word":"abbreviate","pos":"v.","def":"縮寫","root":"brev, brid: short","syn":"abridge","synx":"shorten, reduce","own":"You can abbreviate \"September\" as \"Sept.\"","date":"2026-12-19"},{"word":"abridge","pos":"v.","def":"v. 縮短 縮小；v. 刪節","root":"brev, brid: short","deriv":"abridgment, unabridged","own":"The novel was abridged for young readers.","date":"2026-12-19"},{"word":"incidental","pos":"a.","def":"a. 附帶的 次要的；a. 偶發的 偶然的","root":"cad, cas, cid: fall, befall","synx":"（附帶的 次要的）subsidiary, subordinate, secondary","own":"Travel costs are incidental to the main budget.","date":"2026-12-19"},{"word":"cadence","pos":"n.","def":"節奏 聲調","root":"cad, cas, cid: fall, befall","synx":"rhythm, tempo, beat","own":"I love the gentle cadence of her voice.","date":"2026-12-19"},{"word":"casualty","pos":"n.","def":"傷亡者 受害者","root":"cad, cas, cid: fall, befall","synx":"victim, fatality, mortality","own":"The storm caused no casualties.","date":"2026-12-19"},{"word":"decadent","pos":"a.","def":"墮落的 頹廢的","root":"cad, cas, cid: fall, befall","syn":"dissolute, debauched, depraved","own":"The novel describes the decadent lives of the rich.","date":"2026-12-19"},{"word":"deciduous","pos":"a.","def":"落葉性的","root":"cad, cas, cid: fall, befall","own":"Maples are deciduous trees that lose their leaves in fall.","date":"2026-12-19"},{"word":"canny","pos":"a.","def":"精明的","root":"can, ken: know","syn":"shrewd, astute, perspicacious","deriv":"canniness","own":"A canny investor, she sold her shares before prices fell.","date":"2026-12-19"},{"word":"uncanny","pos":"a.","def":"不可思議的 神奇的","root":"can, ken: know","synx":"mysterious, extraordinary, incredible","own":"He has an uncanny ability to remember faces.","date":"2026-12-19"},{"word":"cunning","pos":"a.","def":"狡猾的","root":"can, ken: know","syn":"wily, crafty","synx":"sly","own":"The cunning fox tricked the farmer again.","date":"2026-12-19"},{"word":"candid","pos":"a.","def":"坦白的 坦誠的","root":"cand: white, burn","syn":"forthright","synx":"frank, sincere","deriv":"candor","own":"To be candid, I didn't enjoy the movie.","date":"2026-12-20"},{"word":"incandescent","pos":"a.","def":"白熱的 燦爛的","root":"cand: white, burn","synx":"radient, brilliant, burning","own":"The room was lit by an incandescent bulb.","date":"2026-12-20"},{"word":"incendiary","pos":"a. / n.","def":"a. 燃燒的；a. 煽動的；n. 煽動者 縱火犯","root":"cand: white, burn","syn":"（煽動的）inflammatory","synx":"（煽動的）provocative","own":"Police found an incendiary device in the building.","date":"2026-12-20"},{"word":"incensed","pos":"a.","def":"被激怒的","root":"cand: white, burn","syn":"irate","synx":"enraged, infuriated","deriv":"incense (n. 焚香 香氣；v. 激怒)","own":"She was incensed by his rude comments.","date":"2026-12-20"},{"word":"incentive","pos":"n. / a.","def":"n. 刺激 誘因；a. 激勵的 鼓勵的","root":"cand: white, burn","deriv":"incentivize (v. 激勵 鼓勵)","own":"The company offers bonuses as an incentive to work harder.","date":"2026-12-20"},{"word":"recant","pos":"v.","def":"撤回 反悔","root":"cant, chant: sing","syn":"revoke, renounce, disavow","own":"The witness recanted his statement a week later.","date":"2026-12-22"},{"word":"enchantment","pos":"n.","def":"魔法 魅力","root":"cant, chant: sing","syn":"allure","synx":"magic, captivation","deriv":"enchant (v. 使著魔 迷住)","own":"The old castle has lost none of its enchantment.","date":"2026-12-22"},{"word":"captious","pos":"a.","def":"吹毛求疵的","root":"capt, ceiv, cept, cip: take","syn":"carping, quibbling, caviling","own":"My captious boss finds fault with every report.","date":"2026-12-22"},{"word":"captivating","pos":"a.","def":"令人著迷的 迷人的","root":"capt, ceiv, cept, cip: take","synx":"charming, enchanting, attractive","deriv":"captivate (v. 使著迷 迷住), captive (n. / a. 俘虜 被囚禁的)","own":"She told a captivating story about her childhood.","date":"2026-12-22"},{"word":"incapacitate","pos":"v.","def":"使喪失能力","root":"capt, ceiv, cept, cip: take","synx":"disable","deriv":"capacity (n. 能力；容量), capable (a. 有能力的)","own":"A back injury incapacitated him for three months.","date":"2026-12-22"},{"word":"incipient","pos":"a.","def":"初期的 剛開始的","root":"capt, ceiv, cept, cip: take","synx":"emerging, inceptive, initial","deriv":"incipiency (n. 開始)","own":"The doctor noticed signs of incipient heart disease.","date":"2026-12-22"},{"word":"capacious","pos":"a.","def":"容量大的 寬敞的","root":"capt, ceiv, cept, cip: take","syn":"commodious","synx":"roomy, ample","deriv":"capacity (n. 容量 能力)","own":"She pulled an umbrella out of her capacious handbag.","date":"2026-12-22"},{"word":"gaffe","pos":"n.","def":"失禮 失態","root":"capt, ceiv, cept, cip: take","syn":"impropriety","synx":"blunder, error","own":"Calling the host by the wrong name was an embarrassing gaffe.","date":"2026-12-22"},{"word":"imperceptible","pos":"a.","def":"察覺不出的 細微的","root":"capt, ceiv, cept, cip: take","deriv":"perceive (v. 觀察到), perceivable (a. 看得出來的), perception (n. 觀察 認知)","own":"The change in color was almost imperceptible.","date":"2026-12-22"},{"word":"susceptible","pos":"a.","def":"易受影響的","root":"capt, ceiv, cept, cip: take","syn":"impressionable","synx":"responsive","deriv":"susceptibility (n. 易受影響)","own":"Young children are more susceptible to colds.","date":"2026-12-22"}],"confs":[{"a":"obscure","b":"overshadow","exa":"Thick smoke {obscured} the exit signs, so no one could read them.","exb":"Though she had won a silver medal, she always felt {overshadowed} by her sister, who had won three golds.","diff":"obscure 是遮住或弄模糊，讓人看不清、看不懂；overshadow 是東西還看得見，但被更強的比下去，顯得不重要。"},{"a":"invalidate","b":"revoke","exa":"A serious error in the data {invalidated} the study's conclusions.","exb":"The school {revoked} his library privileges after he lost ten books.","diff":"invalidate 是使論點、結果站不住腳，主詞常是證據或錯誤；revoke 是有權力的一方正式收回執照、權利或許可。"},{"a":"recant","b":"renounce","exa":"After admitting that she had lied, the witness {recanted} her testimony.","exb":"He {renounced} his citizenship after moving abroad for good.","diff":"recant 是收回自己說過的話或主張，承認說錯；renounce 是正式放棄權利、身分或信仰，不表示以前說錯。"},{"a":"astute","b":"crafty","exa":"The professor praised her {astute} analysis of the poem.","exb":"He told one {crafty} lie after another to cheat the old couple out of their savings.","diff":"astute 是判斷敏銳，褒義；crafty 是用詭計騙人，貶義。"},{"a":"susceptible","b":"impressionable","exa":"People who sleep too little are more {susceptible} to colds.","exb":"He was young and {impressionable}, so he copied whatever his older brother did.","diff":"susceptible 常接 to，指容易受疾病、影響等侵襲；impressionable 專指人（多半年輕）思想容易被左右，後面不接 to。"},{"a":"imbue","b":"permeate","exa":"Her grandmother {imbued} her with a deep love of music.","exb":"The smell of garlic {permeated} the whole house.","diff":"imbue 是把情感、特質灌注給人或物，句型是 imbue A with B；permeate 是氣味、氣氛自己擴散到各處，直接接地方。"},{"a":"implicate","b":"embroil","exa":"DNA evidence {implicated} the gardener in the robbery.","exb":"For years, the two neighbors have been {embroiled} in a bitter dispute over a fence.","diff":"implicate 是證據顯示某人涉入罪行；embroil 是陷入爭吵或糾紛，脫不了身。"},{"a":"censure","b":"chastise","exa":"By a vote of 60 to 40, the Senate formally {censured} him for misconduct.","exb":"She {chastised} her little boy for drawing on the walls.","diff":"censure 是機構正式、公開的譴責；chastise 是個人當面責罵，常是上對下。"},{"a":"incendiary","b":"incensed","exa":"The leader's {incendiary} speech set off riots across the city.","exb":"Residents were {incensed} when the city cut down the old trees.","diff":"incendiary 形容言論等會煽動別人的怒火；incensed 形容人自己被激怒。"},{"a":"munificence","b":"magnanimity","exa":"Thanks to the {munificence} of a wealthy donor, the library bought ten thousand new books.","exb":"In a show of {magnanimity}, the winner forgave his rival's insults.","diff":"munificence 是出錢出物很大方；magnanimity 是心胸寬大，肯原諒對手。"},{"a":"notoriety","b":"eminence","exa":"The gang gained {notoriety} for a series of brutal bank robberies.","exb":"Her groundbreaking research earned her {eminence} in the field of medicine.","diff":"兩者都是有名；notoriety 是因壞事出名，貶義；eminence 是因成就卓越而地位崇高，褒義。"},{"a":"ameliorate","b":"abate","exa":"The charity built new clinics to {ameliorate} living conditions in the slums.","exb":"The ship stayed in port until the strong winds began to {abate}.","diff":"ameliorate 是讓不好的情況變好（改善條件、處境），及物，後面接受詞；abate 是強度減弱（風暴、痛苦、噪音等），常不及物。"},{"a":"abate","b":"subside","exa":"The city built walls along the highway to {abate} the traffic noise.","exb":"Cracks appeared in the walls when the soil under the house began to {subside}.","diff":"兩字都可指風暴、痛苦等減弱，這時常可互換。差別：abate 還可及物，後面接受詞（減輕噪音、污染等）；subside 只能不及物，另有地面下陷、水位下降的意思。"},{"a":"ameliorate","b":"subside","exa":"The new manager took steps to {ameliorate} working conditions at the factory.","exb":"Put some ice on your ankle and wait for the swelling to {subside}.","diff":"ameliorate 是人或措施把不好的情況變好，後面接受詞；subside 是腫脹、情緒、風暴等自己消退，不接受詞。"}],"built":"2026-12-24","files":2,"seed":{"stats":{"abate":{"w":"abate","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672494204,"lastWrong":null},"anodyne":{"w":"anodyne","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672066206,"lastWrong":null},"assimilate":{"w":"assimilate","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671694702,"lastWrong":null},"balloon":{"w":"balloon","wrong":0,"right":2,"streak":2,"last":"r","lastSeen":1797671825566,"lastWrong":null},"banal":{"w":"banal","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671226712,"lastWrong":null},"bellicose":{"w":"bellicose","wrong":1,"right":1,"streak":1,"last":"r","lastSeen":1797672320766,"lastWrong":1797671997621},"beseech":{"w":"beseech","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671724395,"lastWrong":null},"bifurcate":{"w":"bifurcate","wrong":0,"right":2,"streak":2,"last":"r","lastSeen":1797672021320,"lastWrong":null},"biodegradable":{"w":"biodegradable","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672468492,"lastWrong":null},"boor":{"w":"boor","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672256501,"lastWrong":null},"bovine":{"w":"bovine","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671783263,"lastWrong":null},"bucolic":{"w":"bucolic","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672305800,"lastWrong":null},"canny":{"w":"canny","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671918724,"lastWrong":null},"casualty":{"w":"casualty","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671247030,"lastWrong":null},"conformity":{"w":"conformity","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672090808,"lastWrong":null},"debonair":{"w":"debonair","wrong":0,"right":3,"streak":3,"last":"r","lastSeen":1797672042837,"lastWrong":null},"deviousness":{"w":"deviousness","wrong":1,"right":1,"streak":0,"last":"w","lastSeen":1797672340572,"lastWrong":1797672340572},"dissolute":{"w":"dissolute","wrong":2,"right":1,"streak":1,"last":"r","lastSeen":1797672197511,"lastWrong":1797671796863},"duplicity":{"w":"duplicity","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671819288,"lastWrong":null},"explicit":{"w":"explicit","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672289439,"lastWrong":null},"exploit":{"w":"exploit","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671258317,"lastWrong":null},"extraneous":{"w":"extraneous","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671864966,"lastWrong":null},"inapplicable":{"w":"inapplicable","wrong":0,"right":2,"streak":2,"last":"r","lastSeen":1797671959713,"lastWrong":null},"incidental":{"w":"incidental","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671845591,"lastWrong":null},"infuse":{"w":"infuse","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672209492,"lastWrong":null},"ingest":{"w":"ingest","wrong":1,"right":1,"streak":1,"last":"r","lastSeen":1797672082477,"lastWrong":1797671974485},"perplex":{"w":"perplex","wrong":1,"right":1,"streak":1,"last":"r","lastSeen":1797672247093,"lastWrong":1797672175045},"philistine":{"w":"philistine","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797672267203,"lastWrong":null},"pliable":{"w":"pliable","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671473968,"lastWrong":null},"rebellious":{"w":"rebellious","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671965668,"lastWrong":null},"replicate":{"w":"replicate","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671936559,"lastWrong":null},"saturate":{"w":"saturate","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671942862,"lastWrong":null},"sober":{"w":"sober","wrong":0,"right":1,"streak":1,"last":"r","lastSeen":1797671835989,"lastWrong":null},"vapid":{"w":"vapid","wrong":1,"right":0,"streak":0,"last":"w","lastSeen":1797672111313,"lastWrong":1797672111313}},"sessions":[{"at":1797672232863,"mode":"全部單字","n":8,"right":6,"wrong":["vapid","perplex"]},{"at":1797672028459,"mode":"全部單字","n":8,"right":6,"wrong":["ingest","bellicose"]},{"at":1797671884285,"mode":"全部單字","n":8,"right":7,"wrong":["dissolute"]}]}};
+</script>
+<script>
+(function () {
+'use strict';
+var msgT = null;
+function toast(t) { $('msg').textContent = t; hide($('msg'), false); clearTimeout(msgT); msgT = setTimeout(function () { hide($('msg'), true); }, 6000); }
+
+function $(id) { return document.getElementById(id); }
+var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function today() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function localDate(s) { var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; }
+function fmt(t) { var d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function keyOf(w) { return w.toLowerCase().replace(/^\s+|\s+$/g, '').replace(/[^a-z0-9\-]+/g, '_').slice(0, 150) || '_'; }
+function uniq(a) { var s = {}, o = []; for (var i = 0; i < a.length; i++) { var k = '$' + a[i]; if (!s[k]) { s[k] = 1; o.push(a[i]); } } return o; }
+function each(a, f) { for (var i = 0; i < a.length; i++) f(a[i], i); }
+function filter(a, f) { var o = []; for (var i = 0; i < a.length; i++) if (f(a[i], i)) o.push(a[i]); return o; }
+function map(a, f) { var o = []; for (var i = 0; i < a.length; i++) o.push(f(a[i], i)); return o; }
+function some(a, f) { for (var i = 0; i < a.length; i++) if (f(a[i])) return true; return false; }
+function find(a, f) { for (var i = 0; i < a.length; i++) if (f(a[i])) return a[i]; return null; }
+function inArr(a, x) { for (var i = 0; i < a.length; i++) if (a[i] === x) return true; return false; }
+function trim(s) { return String(s).replace(/^\s+|\s+$/g, ''); }
+function hide(el, h) { if (h) el.classList.add('hide'); else el.classList.remove('hide'); }
+function splitList(s) { return filter(map(String(s || '').split(/[,，、;；]/), trim), function (x) { return x; }); }
+function closest(el, sel) { while (el && el.nodeType === 1) { if (el.matches ? el.matches(sel) : el.webkitMatchesSelector(sel)) return el; el = el.parentNode; } return null; }
+
+/* ---------- storage ---------- */
+var LS = { stats: 'vr_stats', sessions: 'vr_sessions', autosay: 'vr_autosay', init: 'vr_init' };
+var memStore = {};
+function lsGet(k) { try { var v = localStorage.getItem(k); return v == null ? memStore[k] : v; } catch (e) { return memStore[k]; } }
+function lsSet(k, v) { memStore[k] = v; try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function lsDel(k) { delete memStore[k]; try { localStorage.removeItem(k); } catch (e) {} }
+function readJSON(k, d) { try { var v = lsGet(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+
+var stats = readJSON(LS.stats, null);
+var sessions = readJSON(LS.sessions, null);
+if (!stats && !lsGet(LS.init) && DATA && DATA.seed) { stats = DATA.seed.stats || {}; sessions = DATA.seed.sessions || []; }
+stats = stats || {}; sessions = sessions || [];
+var saveOk = true;
+function save() {
+  var ok = lsSet(LS.stats, JSON.stringify(stats)) && lsSet(LS.sessions, JSON.stringify(sessions));
+  lsSet(LS.init, '1');
+  if (!ok && saveOk) toast('這個瀏覽器不能存紀錄（可能是無痕模式），關掉頁面後紀錄會消失');
+  saveOk = ok;
+}
+
+/* ---------- words ---------- */
+var words = [];
+each((DATA && DATA.words) || [], function (o0) {
+  var o = {}; for (var k in o0) o[k] = o0[k];
+  o.miss = o.miss || 0;
+  o.src = o.src || 'book';
+  o.syns = filter(map(String(o.syn || '').split(/[,，、;；]/), function (x) { return trim(x.replace(/^\s*[（(][^）)]*[）)]\s*/, '')); }), function (x) { return x; });
+  o.key = keyOf(o.word);
+  words.push(o);
+});
+
+/* the text page and the voice page share these records, so pick up what the other one saved */
+function reloadStats() { stats = readJSON(LS.stats, stats); sessions = readJSON(LS.sessions, sessions); }
+window.addEventListener('storage', function (e) { if (!e.key || e.key === LS.stats || e.key === LS.sessions) reloadStats(); });
+window.addEventListener('pageshow', function (e) { if (e.persisted) reloadStats(); });
+
+/* ---------- weakness ---------- */
+function weakScore(w) {
+  var s = stats[w.key] || {};
+  var wrong = Math.max(s.wrong || 0, w.miss || 0);
+  if (!wrong) return 0;
+  var streak = s.streak || 0;
+  if (streak >= 3) return 0;
+  return wrong * 2 + (s.last === 'w' ? 3 : 0) - streak * 1.5 + 1;
+}
+function isMissed(w) { return (w.miss || 0) > 0 || ((stats[w.key] || {}).wrong || 0) > 0; }
+
+
+/* ---------- question building ---------- */
+function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function blankRe(word) {
+  var w = trim(word); var m = /^(\S+)(\s.*)?$/.exec(w); if (!m) return /$^/;
+  /* phrases: the first word may be inflected (grade into -> grades into) */
+  var stem = m[1].toLowerCase();
+  if (stem.length > 4 && /[ey]$/.test(stem)) stem = stem.slice(0, -1);
+  return new RegExp('\\b' + reEsc(stem) + '[a-z]*' + reEsc(m[2] || ''), 'i');
+}
+function lev(a, b) {
+  a = a.toLowerCase(); b = b.toLowerCase();
+  var d = [], i, j;
+  for (i = 0; i <= a.length; i++) d[i] = [i];
+  for (j = 1; j <= b.length; j++) d[0][j] = j;
+  for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
+  return d[a.length][b.length];
+}
+function terms(x) { return filter(String(x.def || '').replace(/[a-z]+\./gi, ' ').split(/[\s；;，,、]+/), function (t) { return t.length >= 2; }); }
+function lower(a) { return map(a, function (x) { return x.toLowerCase(); }); }
+/* same word family (imperceptible / imperceptibly), read from the 主字 and 衍生詞 columns; synonyms do not count */
+function family(w) { return filter(lower(splitList(String((w.head || '') + ',' + (w.deriv || '')).replace(/[（(][^）)]*[）)]/g, ''))), function (x) { return !inArr(lower(w.syns), x); }); }
+function related(a, b) { return inArr(family(a), b.word.toLowerCase()) || inArr(family(b), a.word.toLowerCase()); }
+function distractors(w, field, n) {
+  n = n || 3;
+  var wt = terms(w), wsyn = lower(w.syns), wl = w.word.toLowerCase();
+  var others = filter(words, function (o) {
+    return o.key !== w.key && !related(o, w) && o[field] && o[field] !== w[field] && !inArr(wsyn, o.word.toLowerCase()) && !inArr(lower(o.syns), wl) && !some(terms(o), function (t) { return inArr(wt, t); });
+  });
+  var scored = map(others, function (o) {
+    var s = Math.random() * 2;
+    if (o.pos && w.pos && o.pos === w.pos) s += 3;
+    if (field === 'word') { s += Math.max(0, 4 - lev(o.word, w.word) * 0.6); if (o.word.charAt(0).toLowerCase() === w.word.charAt(0).toLowerCase()) s += 1; }
+    return [s, o];
+  });
+  scored.sort(function (a, b) { return b[0] - a[0]; });
+  var out = [], seen = {}; seen['$' + w[field]] = 1;
+  for (var i = 0; i < scored.length && out.length < n; i++) { var o = scored[i][1]; if (!seen['$' + o[field]]) { seen['$' + o[field]] = 1; out.push(o); } }
+  return out;
+}
+/* ---------- cloze options: same part of speech and same inflection as the blank ---------- */
+var IRREG = { beseech: 'besought', withhold: 'withheld', withstand: 'withstood', uphold: 'upheld', forbid: null, forgo: null, forsake: null, forswear: null, forbear: null, undergo: null, undertake: null, overtake: null, overcome: null, overthrow: null, befall: null, beget: null, foresee: null, tread: null, shrink: null, rend: 'rent', wring: 'wrung', cast: 'cast', shed: 'shed', shun: 'shunned' };
+function posList(pos) {
+  var out = [];
+  String(pos || '').toLowerCase().split(/[^a-z]+/).forEach(function (p) {
+    var k = { a: 'a', adj: 'a', adv: 'adv', ad: 'adv', n: 'n', v: 'v', vt: 'v', vi: 'v' }[p];
+    if (k && out.indexOf(k) < 0) out.push(k);
+  });
+  return out;
+}
+function doubled(b) {
+  return /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(b) || /(pel|[^f]fer|cur|[^io]mit|hor|deter|abet|rebut|abut)$/.test(b) ? b + b.charAt(b.length - 1) : b;
+}
+/* null when the word has no safe form, so it is left out instead of shown wrong */
+function inflect(b, form) {
+  if (form === 'base') return b;
+  if (form === 's') return /[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ies' : (/(s|x|z|ch|sh)$/.test(b) ? b + 'es' : b + 's');
+  if (form === 'ed') {
+    if (IRREG.hasOwnProperty(b)) return IRREG[b];
+    return /e$/.test(b) ? b + 'd' : (/[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ied' : doubled(b) + 'ed');
+  }
+  if (form === 'ing') return /ie$/.test(b) ? b.slice(0, -2) + 'ying' : (/[^eoy]e$/.test(b) ? b.slice(0, -1) + 'ing' : doubled(b) + 'ing');
+  if (form === 'ly') return /[^aeiou]le$/.test(b) ? b.slice(0, -1) + 'y' : (/ic$/.test(b) ? b + 'ally' : (/[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ily' : b + 'ly'));
+  return null;
+}
+var FORMS = { v: ['base', 'ed', 'ing', 's'], n: ['base', 's'], a: ['base', 'ly'], adv: ['base'] };
+/* which part of speech and form of base the sentence uses; null when it is some other derivative */
+function formOf(base, surf, pos, before, after) {
+  var hits = [];
+  pos.forEach(function (p) { FORMS[p].forEach(function (f) { if (inflect(base, f) === surf) hits.push({ pos: p, form: f }); }); });
+  if (hits.length < 2) return hits[0] || null;
+  var want = /\b(to|not|will|would|can|could|may|might|must|shall|should|do|does|did)\s+$/i.test(before) ? 'v'
+    : (/^\s+(?!(of|in|on|at|for|to|from|by|with|and|or|but|that|who|which|is|are|was|were|has|had)\b)[a-z]/i.test(after) ? 'a' : 'n');
+  var rest = hits.filter(function (h) { return h.pos !== 'v'; });
+  return hits.filter(function (h) { return h.pos === want; })[0] || rest[0] || hits[0];
+}
+/* the word o written in the form the blank needs, or null when it cannot fit */
+function fitForm(o, f) {
+  var b = o.word.trim().toLowerCase(), ps = posList(o.pos);
+  if (/\s/.test(b)) return null;
+  if (f.pos === 'adv' || f.form === 'ly') {
+    if (ps.indexOf('adv') >= 0) return b;
+    return ps.indexOf('a') >= 0 && /(ous|al|ent|ant|ive|ic|id|ate|cit|ign|[ai]ble)$/.test(b) ? inflect(b, 'ly') : null;
+  }
+  if (ps.indexOf(f.pos) < 0) return null;
+  if (f.pos === 'n' && f.form === 's' && /([ie]ty|ance|ence|ness|ism|cy|is)$/.test(b)) return null;
+  return inflect(b, f.form);
+}
+function vowelStart(s) { return /^(hour|hono|heir)/.test(s) || (/^[aeiou]/.test(s) && !/^(uni(?!n|m)|us[eu]|ubi|uto|eu|one)/.test(s)); }
+function makeCloze(w, label, sent) {
+  var m = blankRe(w.word).exec(sent); if (!m) return null;
+  /* phrases: only the key word is blanked (steeped in -> _____ in), so single words fit as options */
+  var art = /^((the|an?)\s+)?/i, lead = art.exec(m[0])[0].length;
+  var surf = m[0].slice(lead).split(/\s/)[0], base = w.word.trim().replace(art, '').split(/\s/)[0].toLowerCase();
+  var before = sent.slice(0, m.index + lead), after = sent.slice(m.index + lead + surf.length), ans = surf.toLowerCase();
+  var f = formOf(base, ans, posList(w.pos), before, after); if (!f) return null;
+  var cands = [], seen = [ans];
+  distractors(w, 'word', 999).forEach(function (o) {
+    var t = fitForm(o, f);
+    if (t && seen.indexOf(t) < 0) { seen.push(t); cands.push({ t: t, key: o.key }); }
+  });
+  /* after a / an, options that start with the other kind of sound would give the answer away */
+  if (/\ban?\s+$/i.test(before)) {
+    var same = cands.filter(function (c) { return vowelStart(c.t) === vowelStart(ans); });
+    if (same.length >= 3) cands = same;
+  }
+  cands = cands.slice(0, 3); if (cands.length < 3) return null;
+  var refs = {}; cands.forEach(function (c) { refs[c.t] = c.key; });
+  return { key: w.key, type: 'cloze', label: label, prompt: before + '_____' + after, cls: 'sent en', opts: shuffle([ans].concat(cands.map(function (c) { return c.t; }))), ans: ans, refs: refs };
+}
+function makeQ(w, type, src) {
+  var ds;
+  if (type === 'cloze') {
+    var cands = [];
+    if ((src === 'mix' || src === 'book') && w.book && blankRe(w.word).test(w.book)) cands.push(['book', w.book]);
+    if ((src === 'mix' || src === 'own') && w.own && blankRe(w.word).test(w.own)) cands.push(['own', w.own]);
+    if ((src === 'mix' || src === 'gre') && w.gre && blankRe(w.word).test(w.gre)) cands.push(['gre', w.gre]);
+    if (!cands.length) return null;
+    var c = cands[Math.floor(Math.random() * cands.length)];
+    return makeCloze(w, '例句填空（' + ({ book: '書上例句', own: '自編例句', gre: 'GRE 練習題原文' })[c[0]] + '）', c[1]);
+  }
+  if (type === 'syn') {
+    if (!w.syns.length) return null;
+    var ans = w.syns[Math.floor(Math.random() * w.syns.length)];
+    var bad = lower(map([w.word].concat(w.syns, splitList(w.synx), splitList(w.deriv)), trim));
+    var okKeys = map(distractors(w, 'word', 999), function (o) { return o.key; });
+    var pool1 = [];
+    each(words, function (o) { if (inArr(okKeys, o.key)) pool1 = pool1.concat([o.word], o.syns); });
+    pool1 = filter(shuffle(pool1), function (x) { return !inArr(bad, x.toLowerCase()); });
+    var samePos = [];
+    each(words, function (o) { if (o.key !== w.key && o.pos && o.pos === w.pos) samePos = samePos.concat([o.word], o.syns); });
+    var sc = map(pool1, function (x) { return [(inArr(samePos, x) ? -10 : 0) + lev(x, ans) + (Math.random() - 0.5) * 4, x]; });
+    sc.sort(function (a, b) { return a[0] - b[0]; });
+    var opts = uniq(map(sc, function (x) { return x[1]; })).slice(0, 3);
+    if (opts.length < 3) return null;
+    var sense = /[（(]([^）)]*)[）)]/.exec(w.syn || '');
+    return { key: w.key, type: type, label: '同義字：選出意思最接近的字' + (sense ? '（取「' + sense[1] + '」義）' : ''), prompt: w.word, pos: w.pos, cls: 'en', opts: shuffle([ans].concat(opts)), ans: ans };
+  }
+  if (!w.def) return null;
+  if (type === 'c2e') {
+    ds = distractors(w, 'word'); if (ds.length < 3) return null;
+    return { key: w.key, type: type, label: '中翻英', prompt: w.def, pos: w.pos, cls: 'zh', opts: shuffle([w.word].concat(map(ds, function (d) { return d.word; }))), ans: w.word };
+  }
+  ds = distractors(w, 'def'); if (ds.length < 3) return null;
+  return { key: w.key, type: 'e2c', label: '英翻中', prompt: w.word, pos: w.pos, cls: 'en', opts: shuffle([w.def].concat(map(ds, function (d) { return d.def; }))), ans: w.def };
+}
+function pickWeighted(list) {
+  var arr = map(list, function (w) { return { w: w, k: Math.pow(Math.random(), 1 / (1 + weakScore(w) * 2)) }; });
+  arr.sort(function (a, b) { return b.k - a.k; });
+  return map(arr, function (x) { return x.w; });
+}
+/* a word goes to the back when a word of its family is already in line */
+function familyLast(ordered) {
+  var line = [], later = [];
+  each(ordered, function (w) { (some(line, function (o) { return related(o, w); }) ? later : line).push(w); });
+  return line.concat(later);
+}
+function typeOrder(qt) {
+  if (qt !== 'mix') return [qt];
+  return Math.random() < 0.5 ? ['cloze'].concat(shuffle(['e2c', 'c2e', 'syn'])) : shuffle(['e2c', 'c2e', 'syn']).concat(['cloze']);
+}
+
+function wordOf(key) { return find(words, function (w) { return w.key === key; }); }
+
+function record(key, word, ok) {
+  var s = stats[key] || {};
+  stats[key] = { w: word, wrong: (s.wrong || 0) + (ok ? 0 : 1), right: (s.right || 0) + (ok ? 1 : 0), streak: ok ? (s.streak || 0) + 1 : 0, last: ok ? 'r' : 'w', lastSeen: Date.now(), lastWrong: ok ? (s.lastWrong || null) : Date.now() };
+  save();
+}
+
+
+/* ---------- settings ---------- */
+var FIELDS = ['scope', 'qtype', 'src', 'count', 'speed', 'review'];
+var saved = readJSON('vr_voice', {});
+each(FIELDS, function (id) {
+  if (saved[id]) { $(id).value = saved[id]; if ($(id).selectedIndex < 0) $(id).selectedIndex = 0; }
+  $(id).addEventListener('change', function () { saved[id] = $(id).value; lsSet('vr_voice', JSON.stringify(saved)); });
+});
+
+/* ---------- speech: a queue of short Chinese and English pieces ---------- */
+var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
+var voices = { en: null, zh: null };
+function pickVoices() {
+  var vs = synth ? synth.getVoices() || [] : [];
+  function pick(langRe, nameRe) {
+    var l = filter(vs, function (v) { return langRe.test(v.lang); });
+    return find(l, function (v) { return nameRe.test(v.name); }) || find(l, function (v) { return v.localService; }) || l[0] || null;
+  }
+  voices.en = pick(/^en[-_]US/i, /samantha|ava|allison|google us|aria|jenny|natural/i);
+  voices.zh = pick(/^(zh[-_](Hant[-_])?TW|cmn[-_]Hant[-_]TW)/i, /mei-?jia|美佳|google|hsiao|natural/i) || pick(/^(zh[-_](Hans[-_])?CN|cmn)/i, /ting-?ting|google|xiaoxiao/i);
+}
+if (synth) { pickVoices(); if (synth.addEventListener) synth.addEventListener('voiceschanged', pickVoices); else synth.onvoiceschanged = pickVoices; }
+
+var run = 0, pieceT = null, pollT = null, current = null;  /* current keeps the utterance alive until it ends */
+function hush() { run++; clearTimeout(pieceT); clearInterval(pollT); if (synth && (synth.speaking || synth.pending)) { synth.cancel(); return true; } return false; }
+/* piece: {l:'zh'|'en', t:text, p:pause after in ms, k:option key lit while it is read, r:relative rate} */
+function speak(list, done) {
+  var cut = hush(), my = run, i = 0;
+  function step() {
+    if (my !== run) return;
+    if (i >= list.length) { light(-1); if (done) done(); return; }
+    var x = list[i++], over = false;
+    light(x.k == null ? -1 : x.k);
+    function fin() {
+      if (over || my !== run) return;
+      over = true; clearInterval(pollT);
+      pieceT = setTimeout(step, x.p == null ? 150 : x.p);
+    }
+    if (!voices[x.l]) pickVoices();
+    var u = new SpeechSynthesisUtterance(x.t);
+    u.lang = x.l === 'en' ? 'en-US' : 'zh-TW';
+    if (voices[x.l]) { u.voice = voices[x.l]; u.lang = voices[x.l].lang; }
+    u.rate = (x.r || (x.l === 'en' ? 0.88 : 1)) * +$('speed').value;
+    u.onend = fin; u.onerror = fin;
+    current = u;
+    if (synth.paused) synth.resume();
+    synth.speak(u);
+    /* some browsers drop the end event, so also move on once the engine has gone quiet */
+    var quiet = 0;
+    pollT = setInterval(function () { quiet = synth.speaking || synth.pending ? 0 : quiet + 1; if (quiet >= 4) fin(); }, 300);
+  }
+  /* the first piece must start inside the tap itself, or iOS stays silent */
+  if (cut) pieceT = setTimeout(step, 80); else step();
+}
+function zh(t, p, k) { return { l: 'zh', t: t, p: p, k: k }; }
+function en(t, p, k, r) { return { l: 'en', t: t, p: p, k: k, r: r }; }
+function light(k) { each(keys, function (b, i) { if (i === k) b.classList.add('on'); else b.classList.remove('on'); }); }
+
+/* definitions as written, minus marks that would be read aloud as noise */
+function sayDef(d) {
+  return trim(String(d || '').replace(/\b(adj|adv|vt|vi|n|v|a)\.\s*/gi, '').replace(/[（(]/g, '，').replace(/[）)]/g, '，').replace(/[；;]\s*/g, '。').replace(/[\s\/／]+/g, '，').replace(/，+/g, '，').replace(/，(?=。|$)/g, '').replace(/^，/, ''));
+}
+/* a second sense named only in brackets is left for the review */
+function optDef(d) { return sayDef(String(d).replace(/[（(]另有[^）)]*[）)]/g, '')); }
+
+/* ---------- screen lock ---------- */
+var lock = null;
+function stayAwake() {
+  if (!navigator.wakeLock || lock) return;
+  navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }, function () {});
+}
+
+/* ---------- quiz ---------- */
+var keys = [$('k0'), $('k1'), $('k2'), $('k3')];
+var quiz = null, wrongKeys = [], screenNow = 'home', nextT = null, idleT = null, resultList = [];
+function show(v) { screenNow = v; each(['home', 'quiz', 'end'], function (x) { hide($(x), x !== v); }); }
+
+function pool() {
+  var sc = $('scope').value, m = /^d(\d+)$/.exec(sc);
+  if (m) { var from = today(); from.setDate(from.getDate() - (m[1] - 1)); return filter(words, function (w) { var d = localDate(w.date); return d && d >= from; }); }
+  if (sc === 'missed') return filter(words, isMissed);
+  if (sc === 'weak') { var l = filter(words, function (w) { return weakScore(w) > 0; }); l.sort(function (a, b) { return weakScore(b) - weakScore(a); }); return l.slice(0, 30); }
+  return words.slice();
+}
+function build(list) {
+  var n = +$('count').value, items = [], ordered = familyLast(pickWeighted(list));
+  for (var i = 0; i < ordered.length && items.length < n; i++) {
+    var order = typeOrder($('qtype').value);
+    for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], $('src').value); if (q) { items.push(q); break; } }
+  }
+  return items;
+}
+/* problems are both shown and read out */
+function tell(t) { toast(t); if (synth) speak([zh(t)]); }
+function start(list) {
+  if (!synth) { toast('這個瀏覽器沒有語音功能，請改用 Safari 或 Chrome 開啟。'); return; }
+  if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。'); return; }
+  var items = build(list);
+  if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。'); return; }
+  var s = $('scope');
+  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + s.options[s.selectedIndex].text };
+  stayAwake(); show('quiz'); ask();
+}
+
+function questionPieces(q) {
+  var out = [zh('第 ' + (quiz.i + 1) + ' 題', 200)];
+  if (q.type === 'e2c') out.push(zh('英翻中', 250), en(q.prompt, 500, null, 0.75), en(q.prompt, 600, null, 0.75));
+  else if (q.type === 'c2e') out.push(zh('中翻英', 250), zh(sayDef(q.prompt), 600));
+  else if (q.type === 'syn') {
+    var sense = /（取「(.*)」義）/.exec(q.label);
+    out.push(zh('同義字', 250), en(q.prompt, 500, null, 0.75), en(q.prompt, sense ? 300 : 600, null, 0.75));
+    if (sense) out.push(zh('取，' + sayDef(sense[1]) + '，的意思', 600));
+  } else {
+    var src = /（(.*)）/.exec(q.label);
+    out.push(zh('例句填空，' + (src ? src[1] : ''), 300), en(q.prompt.replace(/\s*_____\s*/, ', blank, ').replace(/^, /, '').replace(/, (?=[.,;:?!])/, ''), 700));
+  }
+  each(q.opts, function (o, i) {
+    out.push(zh('ABCD'.charAt(i), 120, i), q.type === 'e2c' ? zh(optDef(o), 450, i) : en(o, 450, i, 0.78));
+  });
+  return out;
+}
+function optWord(q, o) {
+  if (o === q.ans && q.type !== 'syn') return wordOf(q.key);
+  if (q.refs) return wordOf(q.refs[o]);
+  if (q.type === 'e2c') return find(words, function (x) { return x.def === o; });
+  return find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
+}
+/* word, meaning (book or own, as filed) */
+function wordPieces(w, k) {
+  return [en(w.word, 250, k, 0.75), zh((w.src === 'syn' ? '自編釋義，' : '書上釋義，') + sayDef(w.def), 450, k)];
+}
+function reviewPieces(q, idx) {
+  var ai = q.opts.indexOf(q.ans), ok = idx === ai, w = wordOf(q.key), out = [];
+  out.push(zh(ok ? '答對' : '答錯，答案是 ' + 'ABCD'.charAt(ai), 300, ai));
+  out = out.concat(wordPieces(w, ai));
+  if (q.type === 'syn') {
+    out.push(zh('同義字', 150, ai));
+    var a = optWord(q, q.ans);
+    out = out.concat(a ? wordPieces(a, ai) : [en(q.ans, 450, ai, 0.75)]);
+  }
+  if (q.type === 'cloze') out.push(zh('完整句子', 200, ai), en(q.prompt.replace('_____', q.ans), 500, ai));
+  else {
+    var ex = w.book ? ['書上例句', w.book] : w.own ? ['自編例句', w.own] : w.gre ? ['GRE 練習題原文', w.gre] : null;
+    if (ex) out.push(zh(ex[0], 200, ai), en(ex[1], 500, ai));
+  }
+  each(q.opts, function (o, i) {
+    if (i === ai || (i !== idx && $('review').value !== 'full')) return;
+    var x = optWord(q, o);
+    out.push(zh((i === idx ? '你選的 ' : '') + 'ABCD'.charAt(i), 150, i));
+    if (x) out = out.concat(wordPieces(x, i)); else out.push(en(o, 200, i, 0.75), zh('單字庫沒有這個字的資料', 400, i));
+  });
+  return out;
+}
+
+function ask() {
+  var q = quiz.items[quiz.i];
+  quiz.picked = null;
+  clearTimeout(nextT);
+  $('num').textContent = (quiz.i + 1) + ' / ' + quiz.items.length;
+  each(keys, function (b) { b.disabled = false; b.classList.remove('ok'); b.classList.remove('no'); });
+  hide($('next'), true);
+  read(q, true);
+}
+/* read the question; if nobody answers for a while, read it once more */
+function read(q, again) {
+  clearTimeout(idleT);
+  speak(questionPieces(q), function () { if (again) idleT = setTimeout(function () { read(q, false); }, 15000); });
+}
+function answer(idx) {
+  if (!quiz || quiz.picked != null) return;
+  var q = quiz.items[quiz.i], ok = q.opts[idx] === q.ans, w = wordOf(q.key);
+  quiz.picked = idx; quiz.done++;
+  clearTimeout(idleT);
+  each(keys, function (b, i) { b.disabled = true; if (q.opts[i] === q.ans) b.classList.add('ok'); else if (i === idx) b.classList.add('no'); });
+  if (ok) quiz.right++; else quiz.wrong.push(w);
+  record(q.key, w.word, ok);
+  hide($('next'), false);
+  /* a double tap must not skip the review */
+  $('next').disabled = true; setTimeout(function () { $('next').disabled = false; }, 700);
+  review();
+}
+function review() {
+  clearTimeout(nextT);
+  speak(reviewPieces(quiz.items[quiz.i], quiz.picked), function () { nextT = setTimeout(advance, 1200); });
+}
+function advance() {
+  clearTimeout(nextT);
+  if (!quiz || quiz.picked == null) return;
+  quiz.i++;
+  if (quiz.i < quiz.items.length) ask(); else finish();
+}
+function finish() {
+  clearTimeout(nextT); clearTimeout(idleT);
+  var q = quiz; quiz = null;
+  if (!q.done) { hush(); show('home'); return; }
+  sessions.unshift({ at: Date.now(), n: q.done, right: q.right, wrong: map(q.wrong, function (w) { return w.word; }), mode: q.mode });
+  if (sessions.length > 300) sessions.length = 300;
+  save();
+  wrongKeys = map(q.wrong, function (w) { return w.key; });
+  $('score').textContent = q.right + ' / ' + q.done;
+  hide($('redo'), !q.wrong.length);
+  show('end');
+  resultList = [zh('測驗結束。' + q.done + ' 題答對 ' + q.right + ' 題。' + (q.wrong.length ? '錯的字' : ''), 300)];
+  each(q.wrong, function (w) { resultList.push(en(w.word, 200, null, 0.75), zh(sayDef(w.def), 400)); });
+  speak(resultList);
+}
+
+each(keys, function (b, i) { b.addEventListener('click', function () { answer(i); }); });
+$('start').addEventListener('click', function () { start(pool()); });
+$('again').addEventListener('click', function () { start(pool()); });
+$('redo').addEventListener('click', function () { start(filter(words, function (w) { return inArr(wrongKeys, w.key); })); });
+$('back').addEventListener('click', function () { hush(); show('home'); });
+$('quit').addEventListener('click', finish);
+$('next').addEventListener('click', advance);
+$('replay').addEventListener('click', function () { if (quiz.picked == null) read(quiz.items[quiz.i], true); else review(); });
+$('replay2').addEventListener('click', function () { speak(resultList); });
+document.addEventListener('keydown', function (e) {
+  if (screenNow !== 'quiz' || e.repeat) return;
+  var k = (e.key || '').toLowerCase(), i = 'abcd1234'.indexOf(k);
+  if (k.length === 1 && i >= 0) answer(i % 4);
+  else if (k === 'r') $('replay').click();
+});
+/* leaving the page silences it; coming back reads the current question or review again */
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { clearTimeout(nextT); clearTimeout(idleT); hush(); }
+  else if (quiz) { stayAwake(); $('replay').click(); }
+});
+window.addEventListener('pagehide', function () { hush(); });
+save();
+})();
+</script>
+</body>
+</html>
