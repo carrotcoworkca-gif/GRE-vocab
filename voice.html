@@ -39,6 +39,10 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
 .k:disabled{color:var(--ink);opacity:.35;cursor:default}
 .k.ok:disabled{background:var(--ok);opacity:1}
 .k.no:disabled{background:var(--no);opacity:1}
+.lb{color:var(--mute);font-size:18px;margin:0 0 6px}
+.ms{margin:0 0 10px}
+.ms button{font-size:20px;min-height:56px;padding:8px 20px;margin:0 8px 8px 0;border:3px solid transparent;border-radius:14px}
+.ms button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
 .foot{-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;margin-top:10px}
 .foot button{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:92px;font-size:28px;font-weight:600}
 .foot button+button{margin-left:10px}
@@ -56,9 +60,10 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
   <p class="tip">聽題目和選項，點 A、B、C、D。檢討唸完會自動到下一題。沒有聲音時，請關掉手機的靜音模式並調高音量。</p>
   <details>
     <summary>設定</summary>
-    <label>範圍<select id="scope"><option value="all">全部單字</option><option value="weak">弱項前 30 名</option><option value="missed">錯過的字</option><option value="d1">今天新增</option><option value="d3">最近 3 天新增</option><option value="d7">最近 7 天新增</option><option value="d30">最近 30 天新增</option></select></label>
-    <label>題型<select id="qtype"><option value="mix">混合</option><option value="e2c">英翻中</option><option value="c2e">中翻英</option><option value="syn">同義字</option><option value="cloze">例句填空</option></select></label>
-    <label>填空例句來源<select id="src"><option value="mix">全部混合</option><option value="book">書上例句</option><option value="own">自編例句</option><option value="gre">GRE 練習題原文</option></select></label>
+    <div id="scope-l" class="lb">範圍（可複選，合併計算）</div><div id="scope" class="ms" role="group" aria-labelledby="scope-l"></div>
+    <div id="rest-l" class="lb">多久沒考（和範圍同時符合才出題）</div><div id="rest" class="ms" role="group" aria-labelledby="rest-l"></div>
+    <div id="qtype-l" class="lb">題型（可複選）</div><div id="qtype" class="ms" role="group" aria-labelledby="qtype-l"></div>
+    <div id="src-l" class="lb">填空例句來源（可複選）</div><div id="src" class="ms" role="group" aria-labelledby="src-l"></div>
     <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
     <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
     <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
@@ -113,6 +118,31 @@ function hide(el, h) { if (h) el.classList.add('hide'); else el.classList.remove
 function splitList(s) { return filter(map(String(s || '').split(/[,，、;；]/), trim), function (x) { return x; }); }
 function closest(el, sel) { while (el && el.nodeType === 1) { if (el.matches ? el.matches(sel) : el.webkitMatchesSelector(sel)) return el; el = el.parentNode; } return null; }
 
+/* ---------- multi-select buttons ---------- */
+/* single: only one at a time. opts: [value, label] pairs. The first one means "everything": it clears the others, and comes back when none is left. */
+function multi(id, opts, init, changed, single) {
+  var box = $(id), first = opts[0][0], m = { val: [first] };
+  function draw() {
+    box.innerHTML = map(opts, function (o) { return '<button type="button" data-m="' + esc(o[0]) + '" aria-pressed="' + inArr(m.val, o[0]) + '">' + esc(o[1]) + '</button>'; }).join('');
+  }
+  m.set = function (vals) {
+    vals = filter([].concat(vals || []), function (v) { return v !== first && some(opts, function (o) { return o[0] === v; }); });
+    m.val = vals.length ? vals : [first];
+    draw();
+  };
+  m.has = function (v) { return inArr(m.val, v); };
+  m.text = function () { return map(filter(opts, function (o) { return m.has(o[0]); }), function (o) { return o[1]; }).join('、'); };
+  box.addEventListener('click', function (e) {
+    var b = closest(e.target, '[data-m]'); if (!b) return;
+    var v = b.getAttribute('data-m');
+    m.set(v === first ? [] : m.has(v) ? filter(m.val, function (x) { return x !== v; }) : single ? [v] : m.val.concat([v]));
+    each(box.querySelectorAll('[data-m]'), function (x) { if (x.getAttribute('data-m') === v) x.focus(); });
+    changed();
+  });
+  m.set(init);
+  return m;
+}
+
 /* ---------- storage ---------- */
 var LS = { stats: 'vr_stats', sessions: 'vr_sessions', autosay: 'vr_autosay', init: 'vr_init' };
 var memStore = {};
@@ -160,6 +190,31 @@ function weakScore(w) {
 }
 function isMissed(w) { return (w.miss || 0) > 0 || ((stats[w.key] || {}).wrong || 0) > 0; }
 
+function units() { var u = uniq(filter(map(words, function (w) { return w.unit; }), function (x) { return x; })); u.sort(function (a, b) { return a.localeCompare(b, 'zh-Hant', { numeric: true }); }); return u; }
+function unitOpts() { return map(units(), function (u) { return ['u:' + u, u]; }); }
+/* every word that fits at least one of the chosen ranges; dN = added in the last N days */
+function poolFor(vals) {
+  if (inArr(vals, 'all')) return words.slice();
+  var weak = filter(words, function (w) { return weakScore(w) > 0; });
+  weak.sort(function (a, b) { return weakScore(b) - weakScore(a); });
+  weak = weak.slice(0, 30);
+  return filter(words, function (w) {
+    return some(vals, function (v) {
+      if (v === 'weak') return inArr(weak, w);
+      if (v === 'missed') return isMissed(w);
+      if (v.indexOf('u:') === 0) return w.unit === v.slice(2);
+      var from = today(), d = localDate(w.date); from.setDate(from.getDate() - (v.slice(1) - 1));
+      return d && d >= from;
+    });
+  });
+}
+/* how long a word has gone untested; words never tested count as long */
+var RESTS = [['any', '不限'], ['r3', '最近 3 天沒考'], ['r7', '最近 7 天沒考'], ['r14', '最近 14 天沒考'], ['never', '從沒考過']];
+function rested(list, v) {
+  if (v === 'any') return list;
+  var from = today(); from.setDate(from.getDate() - (v.slice(1) - 1));
+  return filter(list, function (w) { var t = (stats[w.key] || {}).lastSeen; return !t || (v !== 'never' && t < from.getTime()); });
+}
 
 /* ---------- question building ---------- */
 function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -274,9 +329,9 @@ function makeQ(w, type, src) {
   var ds;
   if (type === 'cloze') {
     var cands = [];
-    if ((src === 'mix' || src === 'book') && w.book && blankRe(w.word).test(w.book)) cands.push(['book', w.book]);
-    if ((src === 'mix' || src === 'own') && w.own && blankRe(w.word).test(w.own)) cands.push(['own', w.own]);
-    if ((src === 'mix' || src === 'gre') && w.gre && blankRe(w.word).test(w.gre)) cands.push(['gre', w.gre]);
+    if ((inArr(src, 'mix') || inArr(src, 'book')) && w.book && blankRe(w.word).test(w.book)) cands.push(['book', w.book]);
+    if ((inArr(src, 'mix') || inArr(src, 'own')) && w.own && blankRe(w.word).test(w.own)) cands.push(['own', w.own]);
+    if ((inArr(src, 'mix') || inArr(src, 'gre')) && w.gre && blankRe(w.word).test(w.gre)) cands.push(['gre', w.gre]);
     if (!cands.length) return null;
     var c = cands[Math.floor(Math.random() * cands.length)];
     return makeCloze(w, '例句填空（' + ({ book: '書上例句', own: '自編例句', gre: 'GRE 練習題原文' })[c[0]] + '）', c[1]);
@@ -323,8 +378,9 @@ function familyLast(ordered) {
   each(ordered, function (w) { (some(line, function (o) { return related(o, w); }) ? later : line).push(w); });
   return line.concat(later);
 }
-function typeOrder(qt) {
-  if (qt !== 'mix') return [qt];
+/* types: the chosen question types; a word that cannot make one falls through to the next */
+function typeOrder(types) {
+  if (!inArr(types, 'mix')) return shuffle(types.slice());
   return Math.random() < 0.5 ? ['cloze'].concat(shuffle(['e2c', 'c2e', 'syn'])) : shuffle(['e2c', 'c2e', 'syn']).concat(['cloze']);
 }
 
@@ -338,12 +394,18 @@ function record(key, word, ok) {
 
 
 /* ---------- settings ---------- */
-var FIELDS = ['scope', 'qtype', 'src', 'count', 'speed', 'review', 'spell'];
+var FIELDS = ['count', 'speed', 'review', 'spell'];
 var saved = readJSON('vr_voice', {});
 each(FIELDS, function (id) {
   if (saved[id]) { $(id).value = saved[id]; if ($(id).selectedIndex < 0) $(id).selectedIndex = 0; }
   $(id).addEventListener('change', function () { saved[id] = $(id).value; lsSet('vr_voice', JSON.stringify(saved)); });
 });
+
+var scope = multi('scope', [['all', '全部單字'], ['weak', '弱項前 30 名'], ['missed', '錯過的字'], ['d1', '今天新增'], ['d3', '最近 3 天新增'], ['d7', '最近 7 天新增'], ['d30', '最近 30 天新增']].concat(unitOpts()), saved.scope, keep);
+var rest = multi('rest', RESTS, saved.rest, keep, true);
+var qtype = multi('qtype', [['mix', '混合'], ['e2c', '英翻中'], ['c2e', '中翻英'], ['syn', '同義字'], ['cloze', '例句填空']], saved.qtype, keep);
+var src = multi('src', [['mix', '全部混合'], ['book', '書上例句'], ['own', '自編例句'], ['gre', 'GRE 練習題原文']], saved.src, keep);
+function keep() { saved.scope = scope.val; saved.rest = rest.val; saved.qtype = qtype.val; saved.src = src.val; lsSet('vr_voice', JSON.stringify(saved)); }
 
 /* ---------- speech: a queue of short Chinese and English pieces ---------- */
 var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
@@ -413,18 +475,12 @@ var keys = [$('k0'), $('k1'), $('k2'), $('k3')];
 var quiz = null, wrongKeys = [], screenNow = 'home', nextT = null, idleT = null, resultList = [];
 function show(v) { screenNow = v; each(['home', 'quiz', 'end'], function (x) { hide($(x), x !== v); }); }
 
-function pool() {
-  var sc = $('scope').value, m = /^d(\d+)$/.exec(sc);
-  if (m) { var from = today(); from.setDate(from.getDate() - (m[1] - 1)); return filter(words, function (w) { var d = localDate(w.date); return d && d >= from; }); }
-  if (sc === 'missed') return filter(words, isMissed);
-  if (sc === 'weak') { var l = filter(words, function (w) { return weakScore(w) > 0; }); l.sort(function (a, b) { return weakScore(b) - weakScore(a); }); return l.slice(0, 30); }
-  return words.slice();
-}
+function pool() { return rested(poolFor(scope.val), rest.val[0]); }
 function build(list) {
   var n = +$('count').value, items = [], ordered = familyLast(pickWeighted(list));
   for (var i = 0; i < ordered.length && items.length < n; i++) {
-    var order = typeOrder($('qtype').value);
-    for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], $('src').value); if (q) { items.push(q); break; } }
+    var order = typeOrder(qtype.val);
+    for (var j = 0; j < order.length; j++) { var q = makeQ(ordered[i], order[j], src.val); if (q) { items.push(q); break; } }
   }
   return items;
 }
@@ -435,8 +491,7 @@ function start(list) {
   if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。', 'No words in this range. Please choose another range in settings.'); return; }
   var items = build(list);
   if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。', 'No questions of this type here. Please choose another type in settings.'); return; }
-  var s = $('scope');
-  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + s.options[s.selectedIndex].text };
+  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + scope.text() + (rest.has('any') ? '' : '・' + rest.text()) };
   stayAwake(); show('quiz'); ask();
 }
 
