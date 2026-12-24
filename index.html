@@ -137,6 +137,7 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
     <h2>今天考哪些字？</h2>
     <p class="sub">少考過的字和弱項會優先出題。單字裡的<span class="rt">字根</span>會換色標示。</p>
     <div class="field"><label id="scope-l">範圍（可複選，合併計算）</label><div id="scope" class="ms" role="group" aria-labelledby="scope-l"></div></div>
+    <div class="field"><label id="kind-l">同義詞條目（非書上的字，釋義與例句為自編）</label><div id="kind" class="ms" role="group" aria-labelledby="kind-l"></div></div>
     <div class="field"><label id="rest-l">多久沒考（和範圍同時符合才出題）</label><div id="rest" class="ms" role="group" aria-labelledby="rest-l"></div></div>
     <div class="field"><label id="qtype-l">題型（可複選）</label><div id="qtype" class="ms" role="group" aria-labelledby="qtype-l"></div></div>
     <div class="field" id="src-box"><label id="src-l">填空例句來源（可複選）</label><div id="src" class="ms" role="group" aria-labelledby="src-l"></div></div>
@@ -146,7 +147,6 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
       <div class="field"><label for="count">題數</label>
         <input id="count" type="number" min="1" max="100" value="8" inputmode="numeric"></div>
     </div>
-    <label class="chk"><input id="inclsyn" type="checkbox" checked>包含 GRE 同義詞條目（釋義與例句為自編）</label>
     <label class="chk"><input id="autosay" type="checkbox">英翻中、同義字題出題時自動唸單字</label>
     <div style="margin-top:10px"><button id="start" class="btn" disabled>開始測驗</button></div>
     <p id="pool" class="pool"></p>
@@ -367,6 +367,9 @@ function poolFor(vals) {
     });
   });
 }
+/* book = only words from the vocab-unit files, without the synonym entries of the vocab-syn files */
+var KINDS = [['all', '包含同義詞'], ['book', '不含同義詞，只考書上單字']];
+function ofKind(list, v) { return v === 'book' ? filter(list, function (w) { return w.src !== 'syn'; }) : list; }
 /* how long a word has gone untested; words never tested count as long */
 var RESTS = [['any', '不限'], ['r3', '最近 3 天沒考'], ['r7', '最近 7 天沒考'], ['r14', '最近 14 天沒考'], ['never', '從沒考過']];
 function rested(list, v) {
@@ -377,6 +380,7 @@ function rested(list, v) {
 /*</core>*/
 
 /* ---------- setup ---------- */
+var kind = multi('kind', KINDS, [], refreshSetup, true);
 var rest = multi('rest', RESTS, [], refreshSetup, true);
 var scope = multi('scope', [['all', '全部單字'], ['days', '最近 N 天新增'], ['missed', '錯過的字'], ['weak', '弱項前 30 名']].concat(unitOpts()), [], refreshSetup);
 var qtype = multi('qtype', [['mix', '混合'], ['e2c', '英翻中'], ['c2e', '中翻英'], ['syn', '同義字'], ['cloze', '例句填空'], ['conf', '易混淆字辨析']], [], refreshSetup);
@@ -393,9 +397,9 @@ function refreshSetup() {
   else if (confOnly) $('pool').textContent = cn ? '符合條件：' + cn + ' 組易混淆字。' : '這個範圍內沒有易混淆字組。';
   else $('pool').textContent = p.length ? '符合條件：' + p.length + ' 個字，其中弱項 ' + filter(p, function (w) { return weakScore(w) > 0; }).length + ' 個。' : '這個範圍內沒有字。';
 }
-each(['days', 'count', 'inclsyn'], function (id) { $(id).addEventListener('change', refreshSetup); $(id).addEventListener('input', refreshSetup); });
+each(['days', 'count'], function (id) { $(id).addEventListener('change', refreshSetup); $(id).addEventListener('input', refreshSetup); });
 
-function pool() { var p = pool0(); return $('inclsyn').checked ? p : filter(p, function (w) { return w.src !== 'syn'; }); }
+function pool() { return ofKind(pool0(), kind.val[0]); }
 function pool0() { return rested(poolFor(map(scope.val, function (v) { return v === 'days' ? 'd' + Math.max(1, +$('days').value || 7) : v; })), rest.val[0]); }
 
 /* ---------- pronunciation ---------- */
@@ -637,7 +641,7 @@ function buildQuiz(list) {
 function startQuiz(list) {
   var items = buildQuiz(list);
   if (!items.length) { toast(qtype.val.length === 1 && qtype.has('cloze') ? '這些字沒有可用的例句' : '出不了題目'); return; }
-  quiz = { items: items, i: 0, answers: [], picked: null, mode: scope.text().replace('N', Math.max(1, +$('days').value || 7)) + (rest.has('any') ? '' : '・' + rest.text()) };
+  quiz = { items: items, i: 0, answers: [], picked: null, mode: scope.text().replace('N', Math.max(1, +$('days').value || 7)) + (kind.has('all') ? '' : '・不含同義詞') + (rest.has('any') ? '' : '・' + rest.text()) };
   show('quiz'); renderQ();
 }
 $('start').addEventListener('click', function () { startQuiz(pool()); });
@@ -648,7 +652,7 @@ function confWords(c) { return [wordOf(keyOf(c.a)), wordOf(keyOf(c.b))]; }
 function confPool(list) {
   return confs.filter(function (c) {
     var ws = confWords(c);
-    return ws[0] && ws[1] && (list.indexOf(ws[0]) >= 0 || list.indexOf(ws[1]) >= 0);
+    return ws[0] && ws[1] && ofKind(ws, kind.val[0]).length === 2 && (list.indexOf(ws[0]) >= 0 || list.indexOf(ws[1]) >= 0);
   });
 }
 function pickConfs(list, n) {
@@ -846,7 +850,7 @@ function renderWeak() {
   }).join('');
 }
 $('search').addEventListener('input', renderWeak);
-$('quiz-weak').addEventListener('click', function () { scope.set('weak'); rest.set(); refreshSetup(); startQuiz(pool()); });
+$('quiz-weak').addEventListener('click', function () { scope.set('weak'); rest.set(); kind.set(); refreshSetup(); startQuiz(pool()); });
 
 /* ---------- history ---------- */
 function renderHist() {

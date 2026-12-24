@@ -61,6 +61,7 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
   <details>
     <summary>設定</summary>
     <div id="scope-l" class="lb">範圍（可複選，合併計算）</div><div id="scope" class="ms" role="group" aria-labelledby="scope-l"></div>
+    <div id="kind-l" class="lb">同義詞條目（非書上的字，釋義與例句為自編）</div><div id="kind" class="ms" role="group" aria-labelledby="kind-l"></div>
     <div id="rest-l" class="lb">多久沒考（和範圍同時符合才出題）</div><div id="rest" class="ms" role="group" aria-labelledby="rest-l"></div>
     <div id="qtype-l" class="lb">題型（可複選）</div><div id="qtype" class="ms" role="group" aria-labelledby="qtype-l"></div>
     <div id="src-l" class="lb">填空例句來源（可複選）</div><div id="src" class="ms" role="group" aria-labelledby="src-l"></div>
@@ -108,10 +109,11 @@ each(FIELDS, function (id) {
 });
 
 var scope = multi('scope', [['all', '全部單字'], ['weak', '弱項前 30 名'], ['missed', '錯過的字'], ['d1', '今天新增'], ['d3', '最近 3 天新增'], ['d7', '最近 7 天新增'], ['d30', '最近 30 天新增']].concat(unitOpts()), saved.scope, keep);
+var kind = multi('kind', KINDS, saved.kind, keep, true);
 var rest = multi('rest', RESTS, saved.rest, keep, true);
 var qtype = multi('qtype', [['mix', '混合'], ['e2c', '英翻中'], ['c2e', '中翻英'], ['syn', '同義字'], ['cloze', '例句填空']], saved.qtype, keep);
 var src = multi('src', [['mix', '全部混合'], ['book', '書上例句'], ['own', '自編例句'], ['gre', 'GRE 練習題原文']], saved.src, keep);
-function keep() { saved.scope = scope.val; saved.rest = rest.val; saved.qtype = qtype.val; saved.src = src.val; lsSet('vr_voice', JSON.stringify(saved)); }
+function keep() { saved.scope = scope.val; saved.rest = rest.val; saved.kind = kind.val; saved.qtype = qtype.val; saved.src = src.val; lsSet('vr_voice', JSON.stringify(saved)); }
 
 /* ---------- speech: a queue of short Chinese and English pieces ---------- */
 var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
@@ -181,7 +183,7 @@ var keys = [$('k0'), $('k1'), $('k2'), $('k3')];
 var quiz = null, wrongKeys = [], screenNow = 'home', nextT = null, idleT = null, resultList = [];
 function show(v) { screenNow = v; each(['home', 'quiz', 'end'], function (x) { hide($(x), x !== v); }); }
 
-function pool() { return rested(poolFor(scope.val), rest.val[0]); }
+function pool() { return ofKind(rested(poolFor(scope.val), rest.val[0]), kind.val[0]); }
 function build(list) {
   var n = +$('count').value, items = [], ordered = familyLast(pickWeighted(list));
   for (var i = 0; i < ordered.length && items.length < n; i++) {
@@ -197,7 +199,7 @@ function start(list) {
   if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。', 'No words in this range. Please choose another range in settings.'); return; }
   var items = build(list);
   if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。', 'No questions of this type here. Please choose another type in settings.'); return; }
-  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + scope.text() + (rest.has('any') ? '' : '・' + rest.text()) };
+  quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + scope.text() + (kind.has('all') ? '' : '・不含同義詞') + (rest.has('any') ? '' : '・' + rest.text()) };
   stayAwake(); show('quiz'); ask();
 }
 
