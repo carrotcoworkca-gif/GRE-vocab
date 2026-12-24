@@ -62,6 +62,7 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
     <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
     <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
     <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
+    <label>唸出拼法<select id="spell"><option value="review">檢討時</option><option value="both">題目和檢討都唸</option><option value="off">不唸</option></select></label>
   </details>
   <a href="./">回文字版</a>
 </main>
@@ -331,7 +332,7 @@ function record(key, word, ok) {
 
 
 /* ---------- settings ---------- */
-var FIELDS = ['scope', 'qtype', 'src', 'count', 'speed', 'review'];
+var FIELDS = ['scope', 'qtype', 'src', 'count', 'speed', 'review', 'spell'];
 var saved = readJSON('vr_voice', {});
 each(FIELDS, function (id) {
   if (saved[id]) { $(id).value = saved[id]; if ($(id).selectedIndex < 0) $(id).selectedIndex = 0; }
@@ -387,9 +388,9 @@ function zh(t, p, k) { return { l: 'zh', t: t, p: p, k: k }; }
 function en(t, p, k, r) { return { l: 'en', t: t, p: p, k: k, r: r }; }
 function light(k) { each(keys, function (b, i) { if (i === k) b.classList.add('on'); else b.classList.remove('on'); }); }
 
-/* definitions as written, minus marks that would be read aloud as noise */
+/* definitions as written, minus marks that would be read aloud as noise; short brackets join the phrase, long ones get a pause */
 function sayDef(d) {
-  return trim(String(d || '').replace(/\b(adj|adv|vt|vi|n|v|a)\.\s*/gi, '').replace(/[（(]/g, '，').replace(/[）)]/g, '，').replace(/[；;]\s*/g, '。').replace(/[\s\/／]+/g, '，').replace(/，+/g, '，').replace(/，(?=。|$)/g, '').replace(/^，/, ''));
+  return trim(String(d || '').replace(/\b(adj|adv|vt|vi|n|v|a)\.\s*/gi, '').replace(/[（(]([^）)]*)[）)]/g, function (m, x) { return /^另有/.test(x) || x.length > 8 ? '，' + x + '，' : x; }).replace(/[；;]\s*/g, '。').replace(/[\s\/／]+/g, '，').replace(/，+/g, '，').replace(/，(?=。|$)/g, '').replace(/^，/, ''));
 }
 /* a second sense named only in brackets is left for the review */
 function optDef(d) { return sayDef(String(d).replace(/[（(]另有[^）)]*[）)]/g, '')); }
@@ -445,8 +446,10 @@ function questionPieces(q) {
     var src = /（(.*)）/.exec(q.label);
     out.push(zh('例句填空，' + (src ? src[1] : ''), 300), en(q.prompt.replace(/\s*_____\s*/, ', blank, ').replace(/^, /, '').replace(/, (?=[.,;:?!])/, ''), 700));
   }
+  if ($('spell').value === 'both' && (q.type === 'e2c' || q.type === 'syn')) out.push(spellPiece(q.prompt, 600));
   each(q.opts, function (o, i) {
     out.push(zh('ABCD'.charAt(i), 120, i), q.type === 'e2c' ? zh(optDef(o), 450, i) : en(o, 450, i, 0.78));
+    if ($('spell').value === 'both' && q.type !== 'e2c') out.push(spellPiece(o, 450, i));
   });
   return out;
 }
@@ -456,9 +459,18 @@ function optWord(q, o) {
   if (q.type === 'e2c') return find(words, function (x) { return x.def === o; });
   return find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
 }
-/* word, meaning (book or own, as filed) */
+/* letter by letter, with a longer stop between the words of a phrase */
+function spellPiece(t, p, k) {
+  return en(map(trim(t).toUpperCase().split(/[\s\-]+/), function (x) { return x.replace(/[^A-Z]/g, '').split('').join(', '); }).join('. '), p, k, 0.9);
+}
+/* word, spelling, meaning (book or own, as filed) */
+function sayWord(t, k) {
+  var out = [en(t, 250, k, 0.75)];
+  if ($('spell').value !== 'off') out.push(spellPiece(t, 350, k));
+  return out;
+}
 function wordPieces(w, k) {
-  return [en(w.word, 250, k, 0.75), zh((w.src === 'syn' ? '自編釋義，' : '書上釋義，') + sayDef(w.def), 450, k)];
+  return sayWord(w.word, k).concat(zh((w.src === 'syn' ? '自編釋義，' : '書上釋義，') + sayDef(w.def), 450, k));
 }
 function reviewPieces(q, idx) {
   var ai = q.opts.indexOf(q.ans), ok = idx === ai, w = wordOf(q.key), out = [];
@@ -467,7 +479,7 @@ function reviewPieces(q, idx) {
   if (q.type === 'syn') {
     out.push(zh('同義字', 150, ai));
     var a = optWord(q, q.ans);
-    out = out.concat(a ? wordPieces(a, ai) : [en(q.ans, 450, ai, 0.75)]);
+    out = out.concat(a ? wordPieces(a, ai) : sayWord(q.ans, ai));
   }
   if (q.type === 'cloze') out.push(zh('完整句子', 200, ai), en(q.prompt.replace('_____', q.ans), 500, ai));
   else {
@@ -478,7 +490,7 @@ function reviewPieces(q, idx) {
     if (i === ai || (i !== idx && $('review').value !== 'full')) return;
     var x = optWord(q, o);
     out.push(zh((i === idx ? '你選的 ' : '') + 'ABCD'.charAt(i), 150, i));
-    if (x) out = out.concat(wordPieces(x, i)); else out.push(en(o, 200, i, 0.75), zh('單字庫沒有這個字的資料', 400, i));
+    if (x) out = out.concat(wordPieces(x, i)); else out = out.concat(sayWord(o, i), zh('單字庫沒有這個字的資料', 400, i));
   });
   return out;
 }
