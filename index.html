@@ -132,7 +132,7 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
 
   <section id="v-setup">
     <h2>今天考哪些字？</h2>
-    <p class="sub">弱項會優先出題。單字裡的<span class="rt">字根</span>會換色標示。</p>
+    <p class="sub">少考過的字和弱項會優先出題。單字裡的<span class="rt">字根</span>會換色標示。</p>
     <div class="grid">
       <div class="field"><label for="scope">範圍</label>
         <select id="scope">
@@ -569,8 +569,14 @@ function makeQ(w, type, src) {
   ds = distractors(w, 'def'); if (ds.length < 3) return null;
   return { key: w.key, type: 'e2c', label: '英翻中', prompt: w.word, pos: w.pos, cls: 'en', opts: shuffle([w.def].concat(map(ds, function (d) { return d.def; }))), ans: w.def };
 }
+/* how likely a word is drawn: words tested least come first, weak words get extra, words from the last few hours wait */
+function drawWeight(w) {
+  var s = stats[w.key] || {}, n = (s.right || 0) + (s.wrong || 0);
+  var k = 8 / Math.pow(1 + n, 1.5) + weakScore(w) * 2;
+  return s.lastSeen && Date.now() - s.lastSeen < 6 * 3600 * 1000 ? k * 0.3 : k;
+}
 function pickWeighted(list) {
-  var arr = map(list, function (w) { return { w: w, k: Math.pow(Math.random(), 1 / (1 + weakScore(w) * 2)) }; });
+  var arr = map(list, function (w) { return { w: w, k: Math.pow(Math.random(), 1 / drawWeight(w)) }; });
   arr.sort(function (a, b) { return b.k - a.k; });
   return map(arr, function (x) { return x.w; });
 }
@@ -623,8 +629,8 @@ function confPool(list) {
 }
 function pickConfs(list, n) {
   return confPool(list).map(function (c) {
-    var ws = confWords(c), s = Math.max(weakScore(ws[0]), weakScore(ws[1]));
-    return { c: c, k: Math.pow(Math.random(), 1 / (1 + s * 2)) };
+    var ws = confWords(c), s = (drawWeight(ws[0]) + drawWeight(ws[1])) / 2;
+    return { c: c, k: Math.pow(Math.random(), 1 / s) };
   }).sort(function (x, y) { return y.k - x.k; }).slice(0, n).map(function (x) { return makeConf(x.c); });
 }
 function makeConf(c) {

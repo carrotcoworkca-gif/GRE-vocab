@@ -62,7 +62,7 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
     <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
     <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
     <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
-    <label>唸出拼法<select id="spell"><option value="ask">出題時</option><option value="both">出題和檢討都唸</option><option value="review">檢討時</option><option value="off">不唸</option></select></label>
+    <label>唸出拼法<select id="spell"><option value="ask">只拼題目的單字</option><option value="both">檢討時也拼</option><option value="off">不唸</option></select></label>
   </details>
   <a href="./">回文字版</a>
 </main>
@@ -210,10 +210,9 @@ function questionPieces(q) {
     var src = /（(.*)）/.exec(q.label);
     out.push(en('Fill in the blank. ' + (src ? SRC[src[1]] : ''), 300), en(q.prompt.replace(/\s*_____\s*/, ', blank, ').replace(/^, /, '').replace(/, (?=[.,;:?!])/, ''), 700));
   }
-  if (spells('ask') && (q.type === 'e2c' || q.type === 'syn')) out.push(spellPiece(q.prompt, 600));
+  if ($('spell').value !== 'off' && (q.type === 'e2c' || q.type === 'syn')) out.push(spellPiece(q.prompt, 600));
   each(q.opts, function (o, i) {
     out.push(en(letter(i), 120, i), q.type === 'e2c' ? zh(optDef(o), 450, i) : en(o, 450, i, 0.78));
-    if (spells('ask') && q.type !== 'e2c') out.push(spellPiece(o, 450, i));
   });
   return out;
 }
@@ -223,7 +222,6 @@ function optWord(q, o) {
   if (q.type === 'e2c') return find(words, function (x) { return x.def === o; });
   return find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
 }
-function spells(when) { var v = $('spell').value; return v === 'both' || v === when; }
 /* letters stay lower case: iOS reads a lone upper-case one as "capital A" */
 function letter(i) { return 'abcd'.charAt(i); }
 /* letter by letter, with a longer stop between the words of a phrase */
@@ -231,18 +229,19 @@ function spellPiece(t, p, k) {
   return en(map(trim(t).toLowerCase().split(/[\s\-]+/), function (x) { return x.replace(/[^a-z]/g, '').split('').join(', '); }).join('. '), p, k, 0.9);
 }
 /* word, spelling, meaning (book or own, as filed) */
-function sayWord(t, k) {
+function sayWord(t, k, spell) {
   var out = [en(t, 250, k, 0.75)];
-  if (spells('review')) out.push(spellPiece(t, 350, k));
+  if (spell || $('spell').value === 'both') out.push(spellPiece(t, 350, k));
   return out;
 }
-function wordPieces(w, k) {
-  return sayWord(w.word, k).concat(en(w.src === 'syn' ? 'Added definition' : 'Book definition', 150, k), zh(sayDef(w.def), 450, k));
+function wordPieces(w, k, spell) {
+  return sayWord(w.word, k, spell).concat(en(w.src === 'syn' ? 'Added definition' : 'Book definition', 150, k), zh(sayDef(w.def), 450, k));
 }
 function reviewPieces(q, idx) {
   var ai = q.opts.indexOf(q.ans), ok = idx === ai, w = wordOf(q.key), out = [];
   out.push(en(ok ? 'Correct' : 'Incorrect. The answer is ' + letter(ai), 300, ai));
-  out = out.concat(wordPieces(w, ai));
+  /* these two types never spell the word in the question, so the answer is spelled here */
+  out = out.concat(wordPieces(w, ai, (q.type === 'c2e' || q.type === 'cloze') && $('spell').value !== 'off'));
   if (q.type === 'syn') {
     out.push(en('Synonym', 150, ai));
     var a = optWord(q, q.ans);
