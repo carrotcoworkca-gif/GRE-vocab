@@ -62,7 +62,7 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
     <label>題數<select id="count"><option>8</option><option>16</option><option>24</option><option>40</option></select></label>
     <label>語速<select id="speed"><option value="0.8">慢</option><option value="1" selected>一般</option><option value="1.2">快</option></select></label>
     <label>檢討內容<select id="review"><option value="short">正確答案，加上選錯的字</option><option value="full">四個選項都講解</option></select></label>
-    <label>唸出拼法<select id="spell"><option value="review">檢討時</option><option value="both">題目和檢討都唸</option><option value="off">不唸</option></select></label>
+    <label>唸出拼法<select id="spell"><option value="ask">出題時</option><option value="both">出題和檢討都唸</option><option value="review">檢討時</option><option value="off">不唸</option></select></label>
   </details>
   <a href="./">回文字版</a>
 </main>
@@ -422,34 +422,35 @@ function build(list) {
   }
   return items;
 }
-/* problems are both shown and read out */
-function tell(t) { toast(t); if (synth) speak([zh(t)]); }
+/* problems are shown in Chinese and read out in English */
+function tell(t, spoken) { toast(t); speak([en(spoken)]); }
 function start(list) {
   if (!synth) { toast('這個瀏覽器沒有語音功能，請改用 Safari 或 Chrome 開啟。'); return; }
-  if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。'); return; }
+  if (!list.length) { tell('這個範圍內沒有字，請到設定換一個範圍。', 'No words in this range. Please choose another range in settings.'); return; }
   var items = build(list);
-  if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。'); return; }
+  if (!items.length) { tell('這個範圍出不了這種題目，請到設定換一個題型。', 'No questions of this type here. Please choose another type in settings.'); return; }
   var s = $('scope');
   quiz = { items: items, i: 0, picked: null, right: 0, wrong: [], done: 0, mode: '語音・' + s.options[s.selectedIndex].text };
   stayAwake(); show('quiz'); ask();
 }
 
+var SRC = { '書上例句': 'Book example', '自編例句': 'Added example', 'GRE 練習題原文': 'GRE practice sentence' };
 function questionPieces(q) {
-  var out = [zh('第 ' + (quiz.i + 1) + ' 題', 200)];
-  if (q.type === 'e2c') out.push(zh('英翻中', 250), en(q.prompt, 500, null, 0.75), en(q.prompt, 600, null, 0.75));
-  else if (q.type === 'c2e') out.push(zh('中翻英', 250), zh(sayDef(q.prompt), 600));
+  var out = [en('Question ' + (quiz.i + 1), 200)];
+  if (q.type === 'e2c') out.push(en('Choose the Chinese meaning', 300), en(q.prompt, 500, null, 0.75), en(q.prompt, 600, null, 0.75));
+  else if (q.type === 'c2e') out.push(en('Choose the English word', 300), zh(sayDef(q.prompt), 600));
   else if (q.type === 'syn') {
     var sense = /（取「(.*)」義）/.exec(q.label);
-    out.push(zh('同義字', 250), en(q.prompt, 500, null, 0.75), en(q.prompt, sense ? 300 : 600, null, 0.75));
-    if (sense) out.push(zh('取，' + sayDef(sense[1]) + '，的意思', 600));
+    out.push(en('Choose the synonym', 300), en(q.prompt, 500, null, 0.75), en(q.prompt, sense ? 300 : 600, null, 0.75));
+    if (sense) out.push(en('In the sense of', 150), zh(sayDef(sense[1]), 600));
   } else {
     var src = /（(.*)）/.exec(q.label);
-    out.push(zh('例句填空，' + (src ? src[1] : ''), 300), en(q.prompt.replace(/\s*_____\s*/, ', blank, ').replace(/^, /, '').replace(/, (?=[.,;:?!])/, ''), 700));
+    out.push(en('Fill in the blank. ' + (src ? SRC[src[1]] : ''), 300), en(q.prompt.replace(/\s*_____\s*/, ', blank, ').replace(/^, /, '').replace(/, (?=[.,;:?!])/, ''), 700));
   }
-  if ($('spell').value === 'both' && (q.type === 'e2c' || q.type === 'syn')) out.push(spellPiece(q.prompt, 600));
+  if (spells('ask') && (q.type === 'e2c' || q.type === 'syn')) out.push(spellPiece(q.prompt, 600));
   each(q.opts, function (o, i) {
-    out.push(zh('ABCD'.charAt(i), 120, i), q.type === 'e2c' ? zh(optDef(o), 450, i) : en(o, 450, i, 0.78));
-    if ($('spell').value === 'both' && q.type !== 'e2c') out.push(spellPiece(o, 450, i));
+    out.push(en(letter(i), 120, i), q.type === 'e2c' ? zh(optDef(o), 450, i) : en(o, 450, i, 0.78));
+    if (spells('ask') && q.type !== 'e2c') out.push(spellPiece(o, 450, i));
   });
   return out;
 }
@@ -459,38 +460,41 @@ function optWord(q, o) {
   if (q.type === 'e2c') return find(words, function (x) { return x.def === o; });
   return find(words, function (x) { return x.word.toLowerCase() === o.toLowerCase(); });
 }
+function spells(when) { var v = $('spell').value; return v === 'both' || v === when; }
+/* letters stay lower case: iOS reads a lone upper-case one as "capital A" */
+function letter(i) { return 'abcd'.charAt(i); }
 /* letter by letter, with a longer stop between the words of a phrase */
 function spellPiece(t, p, k) {
-  return en(map(trim(t).toUpperCase().split(/[\s\-]+/), function (x) { return x.replace(/[^A-Z]/g, '').split('').join(', '); }).join('. '), p, k, 0.9);
+  return en(map(trim(t).toLowerCase().split(/[\s\-]+/), function (x) { return x.replace(/[^a-z]/g, '').split('').join(', '); }).join('. '), p, k, 0.9);
 }
 /* word, spelling, meaning (book or own, as filed) */
 function sayWord(t, k) {
   var out = [en(t, 250, k, 0.75)];
-  if ($('spell').value !== 'off') out.push(spellPiece(t, 350, k));
+  if (spells('review')) out.push(spellPiece(t, 350, k));
   return out;
 }
 function wordPieces(w, k) {
-  return sayWord(w.word, k).concat(zh((w.src === 'syn' ? '自編釋義，' : '書上釋義，') + sayDef(w.def), 450, k));
+  return sayWord(w.word, k).concat(en(w.src === 'syn' ? 'Added definition' : 'Book definition', 150, k), zh(sayDef(w.def), 450, k));
 }
 function reviewPieces(q, idx) {
   var ai = q.opts.indexOf(q.ans), ok = idx === ai, w = wordOf(q.key), out = [];
-  out.push(zh(ok ? '答對' : '答錯，答案是 ' + 'ABCD'.charAt(ai), 300, ai));
+  out.push(en(ok ? 'Correct' : 'Incorrect. The answer is ' + letter(ai), 300, ai));
   out = out.concat(wordPieces(w, ai));
   if (q.type === 'syn') {
-    out.push(zh('同義字', 150, ai));
+    out.push(en('Synonym', 150, ai));
     var a = optWord(q, q.ans);
     out = out.concat(a ? wordPieces(a, ai) : sayWord(q.ans, ai));
   }
-  if (q.type === 'cloze') out.push(zh('完整句子', 200, ai), en(q.prompt.replace('_____', q.ans), 500, ai));
+  if (q.type === 'cloze') out.push(en('Full sentence', 200, ai), en(q.prompt.replace('_____', q.ans), 500, ai));
   else {
     var ex = w.book ? ['書上例句', w.book] : w.own ? ['自編例句', w.own] : w.gre ? ['GRE 練習題原文', w.gre] : null;
-    if (ex) out.push(zh(ex[0], 200, ai), en(ex[1], 500, ai));
+    if (ex) out.push(en(SRC[ex[0]], 200, ai), en(ex[1], 500, ai));
   }
   each(q.opts, function (o, i) {
     if (i === ai || (i !== idx && $('review').value !== 'full')) return;
     var x = optWord(q, o);
-    out.push(zh((i === idx ? '你選的 ' : '') + 'ABCD'.charAt(i), 150, i));
-    if (x) out = out.concat(wordPieces(x, i)); else out = out.concat(sayWord(o, i), zh('單字庫沒有這個字的資料', 400, i));
+    out.push(en((i === idx ? 'You chose ' : '') + letter(i), 150, i));
+    if (x) out = out.concat(wordPieces(x, i)); else out = out.concat(sayWord(o, i), en('This word is not in your word list', 400, i));
   });
   return out;
 }
@@ -543,7 +547,7 @@ function finish() {
   $('score').textContent = q.right + ' / ' + q.done;
   hide($('redo'), !q.wrong.length);
   show('end');
-  resultList = [zh('測驗結束。' + q.done + ' 題答對 ' + q.right + ' 題。' + (q.wrong.length ? '錯的字' : ''), 300)];
+  resultList = [en('Quiz finished. You got ' + q.right + ' out of ' + q.done + '.' + (q.wrong.length ? ' Words you missed.' : ''), 300)];
   each(q.wrong, function (w) { resultList.push(en(w.word, 200, null, 0.75), zh(sayDef(w.def), 400)); });
   speak(resultList);
 }
