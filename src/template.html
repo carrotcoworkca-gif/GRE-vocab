@@ -507,6 +507,7 @@ function doubled(b) {
 /* null when the word has no safe form, so it is left out instead of shown wrong */
 function inflect(b, form) {
   if (form === 'base') return b;
+  if (form === 's' && b === 'criterion') return 'criteria';
   if (form === 's') return /[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ies' : (/(s|x|z|ch|sh)$/.test(b) ? b + 'es' : b + 's');
   if ((form === 'ed' || form === 'ing') && /ic$/.test(b)) b += 'k';
   if (form === 'ed') {
@@ -537,7 +538,7 @@ function fitForm(o, f) {
     return ps.indexOf('a') >= 0 && /(ous|al|ent|ant|ive|ic|id|ate|cit|ign|[ai]ble)$/.test(b) ? inflect(b, 'ly') : null;
   }
   if (ps.indexOf(f.pos) < 0) return null;
-  if (f.pos === 'n' && f.form === 's' && /([ie]ty|ance|ence|ness|ism|cy|is)$/.test(b)) return null;
+  if (f.pos === 'n' && f.form === 's' && /([ie]ty|ance|ence|ness|ism|cy|is|carnage|ship|cernment|cessation)$/.test(b)) return null;
   return inflect(b, f.form);
 }
 function vowelStart(s) { return /^(hour|hono|heir)/.test(s) || (/^[aeiou]/.test(s) && !/^(uni(?!n|m)|us[eu]|ubi|uto|eu|one)/.test(s)); }
