@@ -474,11 +474,13 @@ function lower(a) { return map(a, function (x) { return x.toLowerCase(); }); }
 /* same word family (imperceptible / imperceptibly), read from the 主字 and 衍生詞 columns; synonyms do not count */
 function family(w) { return filter(lower(splitList(String((w.head || '') + ',' + (w.deriv || '')).replace(/[（(][^）)]*[）)]/g, ''))), function (x) { return !inArr(lower(w.syns), x); }); }
 function related(a, b) { return inArr(family(a), b.word.toLowerCase()) || inArr(family(b), a.word.toLowerCase()); }
+/* a word plus every synonym on file, tested or not; words that share one never serve as options for each other */
+function near(w) { return lower([w.word].concat(w.syns, map(splitList(w.synx), function (x) { return trim(x.replace(/^\s*[（(][^）)]*[）)]\s*/, '')); }))); }
 function distractors(w, field, n) {
   n = n || 3;
-  var wt = terms(w), wsyn = lower(w.syns), wl = w.word.toLowerCase();
+  var wt = terms(w), wn = near(w);
   var others = filter(words, function (o) {
-    return o.key !== w.key && !related(o, w) && o[field] && o[field] !== w[field] && !inArr(wsyn, o.word.toLowerCase()) && !inArr(lower(o.syns), wl) && !some(terms(o), function (t) { return inArr(wt, t); });
+    return o.key !== w.key && !related(o, w) && o[field] && o[field] !== w[field] && !some(near(o), function (x) { return inArr(wn, x); }) && !some(terms(o), function (t) { return inArr(wt, t); });
   });
   var scored = map(others, function (o) {
     var s = Math.random() * 2;
