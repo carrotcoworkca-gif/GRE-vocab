@@ -508,6 +508,7 @@ function doubled(b) {
 function inflect(b, form) {
   if (form === 'base') return b;
   if (form === 's') return /[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ies' : (/(s|x|z|ch|sh)$/.test(b) ? b + 'es' : b + 's');
+  if ((form === 'ed' || form === 'ing') && /ic$/.test(b)) b += 'k';
   if (form === 'ed') {
     if (IRREG.hasOwnProperty(b)) return IRREG[b];
     return /e$/.test(b) ? b + 'd' : (/[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ied' : doubled(b) + 'ed');
