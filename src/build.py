@@ -14,7 +14,7 @@ VOCAB = os.path.join(os.path.dirname(ROOT), 'vocab')
 COLS = {'單字': 'word', '詞性': 'pos', '中文釋義': 'def', '釋義': 'def', '字根字首': 'root',
         '書上例句': 'book', '自編例句': 'own', '錯過次數': 'miss', '新增日期': 'date', '單元': 'unit',
         '同義字': 'syn', '同義字（暫不考）': 'synx', '衍生詞': 'deriv', '中文釋義（自編）': 'def', '主字': 'head',
-        'GRE 練習題原文': 'gre'}
+        'GRE 練習題原文': 'gre', 'GRE 練習題原文（其他）': 'gre2'}
 
 
 def split_row(line):
@@ -62,6 +62,8 @@ def parse_file(path):
                     o[k] = v
         if not o.get('word'):
             continue
+        if o.get('gre2'):  # more sentences, separated by //
+            o['gre2'] = [s.strip() for s in o['gre2'].split('//') if s.strip()]
         try:
             o['miss'] = int(o.get('miss', '0'))
         except ValueError:
