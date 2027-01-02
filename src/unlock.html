@@ -1,0 +1,44 @@
+<div id="lock" style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:99;background:#14110d;color:#d9cdb8;padding:64px 24px;font-size:18px;overflow:auto">
+  <p id="lock-msg" role="status" style="max-width:480px;margin:0 auto 16px">正在載入單字…</p>
+  <form id="lock-form" style="display:none;max-width:480px;margin:0 auto">
+    <label for="lock-key" style="display:block;margin-bottom:8px;font-size:18px;color:inherit">貼上通關碼，或貼上整個專用網址</label>
+    <input id="lock-key" type="text" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:100%;font-size:18px;padding:12px;min-height:48px;border-radius:10px;border:1px solid #a09480;background:#2a241c;color:#d9cdb8">
+    <button type="submit" style="margin-top:12px;min-height:48px;padding:0 24px;font-size:18px;font-weight:700;border:0;border-radius:10px;background:#d9cdb8;color:#14110d">開啟</button>
+  </form>
+</div>
+<script>
+/* words.bin is AES-GCM encrypted. The key comes from #k=... in the address once, then from this browser's storage. */
+function vrUnlock() {
+  var NAME = 'vr_key', msg = document.getElementById('lock-msg'), form = document.getElementById('lock-form'), box = document.getElementById('lock-key'), blob = null;
+  function clean(s) { var t = String(s || '').replace(/\s+/g, ''), m = /[#&]k=([A-Za-z0-9_\-]+)/.exec(t); return m ? m[1] : t; }
+  function stored() { try { return localStorage.getItem(NAME); } catch (e) { return null; } }
+  function askKey(t) { msg.textContent = t; form.style.display = 'block'; }
+  function bytes(k) { var b = atob(k.replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function open(k, next) {
+    var raw, c = window.crypto && (crypto.subtle || crypto.webkitSubtle);
+    function bad() { if (next) open(next); else askKey('通關碼不對，請再貼一次。'); }
+    if (!c) { msg.textContent = '這個瀏覽器太舊，打不開單字資料。'; return; }
+    try { raw = bytes(k); } catch (e) { bad(); return; }
+    if (raw.length !== 16) { bad(); return; }
+    msg.textContent = '正在載入單字…'; form.style.display = 'none';
+    c.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']).then(function (key) {
+      return c.decrypt({ name: 'AES-GCM', iv: blob.slice(0, 12) }, key, blob.slice(12));
+    }).then(function (buf) {
+      var data = JSON.parse(new TextDecoder('utf-8').decode(new Uint8Array(buf)));
+      try { localStorage.setItem(NAME, k); } catch (e) {}
+      /* outside the promise, so an error in the page itself is not taken for a wrong key */
+      setTimeout(function () { var l = document.getElementById('lock'); l.parentNode.removeChild(l); window.vrBoot(data); }, 0);
+    }, bad);
+  }
+  function go() {
+    var url = /[#&]k=/.test(location.hash) ? clean(location.hash) : null, old = stored();
+    if (url) open(url, old); else if (old) open(old); else askKey('第一次使用，請輸入通關碼。之後這支手機會記住。');
+  }
+  form.addEventListener('submit', function (e) { e.preventDefault(); open(clean(box.value)); });
+  var x = new XMLHttpRequest();
+  x.open('GET', 'words.bin?v=__VER__'); x.responseType = 'arraybuffer';
+  x.onload = function () { if (x.status === 200 && x.response) { blob = x.response; go(); } else x.onerror(); };
+  x.onerror = function () { msg.textContent = '單字資料載入失敗，請確認網路後重新整理。'; };
+  x.send();
+}
+</script>

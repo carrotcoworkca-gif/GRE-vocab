@@ -113,7 +113,14 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
 .diff{margin:0 0 6px}
 .ms{margin:0 0 -8px}
 .ms button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;margin:0 8px 8px 0;border:2px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer;-webkit-appearance:none;appearance:none}
-.ms button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+.ms small{font-size:.8em;opacity:.7}
+#cats .ms button[data-g]{min-width:44px;padding:8px 12px;border-radius:12px}
+#cats .ms button.has{border-color:var(--ink);font-weight:700}
+.sub2{margin-top:8px;padding:12px 12px 4px;border-radius:12px;background:var(--card)}
+.sub2 button{text-align:left}
+.chosen{margin:16px 0 0;font-size:15px}
+.chosen button{font:inherit;min-height:44px;padding:0 10px;background:none;border:0;color:var(--ink);text-decoration:underline;cursor:pointer}
+.ms button[aria-expanded=true],.ms button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
 .toast{position:fixed;left:50%;bottom:24px;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;-webkit-transition:opacity .2s;transition:opacity .2s;max-width:90%;text-align:center;z-index:9}
 .toast.on{opacity:1}
 .hide{display:none!important}
@@ -137,6 +144,7 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
     <h2>今天考哪些字？</h2>
     <p class="sub">少考過的字和弱項會優先出題。單字裡的<span class="rt">字根</span>會換色標示。</p>
     <div class="field"><label id="scope-l">範圍（可複選，合併計算）</label><div id="scope" class="ms" role="group" aria-labelledby="scope-l"></div></div>
+    <div class="field"><label id="cats-l">依書中分類選字（先點字母，再選字根）</label><div id="cats" role="group" aria-labelledby="cats-l"></div></div>
     <div class="field"><label id="kind-l">同義詞條目（非書上的字，釋義與例句為自編）</label><div id="kind" class="ms" role="group" aria-labelledby="kind-l"></div></div>
     <div class="field"><label id="rest-l">多久沒考（和範圍同時符合才出題）</label><div id="rest" class="ms" role="group" aria-labelledby="rest-l"></div></div>
     <div class="field"><label id="qtype-l">題型（可複選）</label><div id="qtype" class="ms" role="group" aria-labelledby="qtype-l"></div></div>
@@ -221,11 +229,9 @@ textarea{min-height:120px;font-size:13px;font-family:Menlo,monospace}
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+__UNLOCK__
 <script>
-var DATA = /*__DATA__*/null;
-</script>
-<script>
-(function () {
+window.vrBoot = function (DATA) {
 'use strict';
 /* build.py copies the parts between the core markers into the voice page (template-voice.html) */
 /*<core>*/
@@ -251,11 +257,11 @@ function splitList(s) { return filter(map(String(s || '').split(/[,，、;；]/)
 function closest(el, sel) { while (el && el.nodeType === 1) { if (el.matches ? el.matches(sel) : el.webkitMatchesSelector(sel)) return el; el = el.parentNode; } return null; }
 
 /* ---------- multi-select buttons ---------- */
-/* single: only one at a time. opts: [value, label] pairs. The first one means "everything": it clears the others, and comes back when none is left. */
+/* single: only one at a time. opts: [value, label] pairs; a third item true keeps the option out of this row (the book categories have their own picker). The first one means "everything": it clears the others, and comes back when none is left. */
 function multi(id, opts, init, changed, single) {
   var box = $(id), first = opts[0][0], m = { val: [first] };
   function draw() {
-    box.innerHTML = map(opts, function (o) { return '<button type="button" data-m="' + esc(o[0]) + '" aria-pressed="' + inArr(m.val, o[0]) + '">' + esc(o[1]) + '</button>'; }).join('');
+    box.innerHTML = map(filter(opts, function (o) { return !o[2]; }), function (o) { return '<button type="button" data-m="' + esc(o[0]) + '" aria-pressed="' + inArr(m.val, o[0]) + '">' + esc(o[1]) + '</button>'; }).join('');
   }
   m.set = function (vals) {
     vals = filter([].concat(vals || []), function (v) { return v !== first && some(opts, function (o) { return o[0] === v; }); });
@@ -263,7 +269,10 @@ function multi(id, opts, init, changed, single) {
     draw();
   };
   m.has = function (v) { return inArr(m.val, v); };
-  m.text = function () { return map(filter(opts, function (o) { return m.has(o[0]); }), function (o) { return o[1]; }).join('、'); };
+  m.label = function (v) { var o = find(opts, function (x) { return x[0] === v; }); return o ? o[1] : v; };
+  m.drop = function (re) { m.set(filter(m.val, function (v) { return !re.test(v); })); changed(); };
+  m.toggle = function (v) { m.set(m.has(v) ? filter(m.val, function (x) { return x !== v; }) : m.val.concat([v])); changed(); };
+  m.text = function () { var t = map(filter(opts, function (o) { return m.has(o[0]); }), function (o) { return o[1]; }); return t.length > 6 ? t.slice(0, 6).join('、') + ' 等 ' + t.length + ' 項' : t.join('、'); };
   box.addEventListener('click', function (e) {
     var b = closest(e.target, '[data-m]'); if (!b) return;
     var v = b.getAttribute('data-m');
@@ -305,6 +314,7 @@ each((DATA && DATA.words) || [], function (o0) {
   o.key = keyOf(o.word);
   words.push(o);
 });
+var byKey = {}; each(words, function (w) { byKey['$' + w.key] = w; });
 
 /* the text page and the voice page share these records, so pick up what the other one saved */
 function reloadStats() { stats = readJSON(LS.stats, stats); sessions = readJSON(LS.sessions, sessions); }
@@ -349,9 +359,54 @@ function weakScore(w) {
 }
 function isMissed(w) { return (w.miss || 0) > 0 || ((stats[w.key] || {}).wrong || 0) > 0; }
 
-function units() { var u = uniq(filter(map(words, function (w) { return w.unit; }), function (x) { return x; })); u.sort(function (a, b) { return a.localeCompare(b, 'zh-Hant', { numeric: true }); }); return u; }
-function unitOpts() { return map(units(), function (u) { return ['u:' + u, u]; }); }
-/* every word that fits at least one of the chosen ranges; dN = added in the last N days */
+/* book categories, in the order of the book. unit is "A｜acr, acu: sharp" or "冷僻字根｜A"; the part before ｜ is the group */
+var units = (function () {
+  var seen = {}, out = [];
+  each(words, function (w) {
+    if (!w.unit) return;
+    var u = seen['$' + w.unit], p = +w.page || 9999;
+    if (!u) { var k = w.unit.split('｜'); u = seen['$' + w.unit] = { id: w.unit, group: k[0], name: k.slice(1).join('｜') || k[0], n: 0, page: p }; out.push(u); }
+    u.n++; if (p < u.page) u.page = p;
+  });
+  /* array order breaks ties, for old browsers whose sort is not stable */
+  each(out, function (u, i) { u.i = i; });
+  return out.sort(function (a, b) { return a.page - b.page || a.i - b.i; });
+})();
+var groups = (function () {
+  var seen = {}, out = [];
+  each(units, function (u) { var g = seen['$' + u.group]; if (!g) { g = seen['$' + u.group] = { id: u.group, n: 0, units: [] }; out.push(g); } g.n += u.n; g.units.push(u); });
+  return out;
+})();
+function unitOpts() {
+  return map(groups, function (g) { return ['g:' + g.id, (g.id.length === 1 ? g.id + ' 全部字根' : g.id + '全部'), true]; }).concat(map(units, function (u) { return ['u:' + u.id, u.group.length > 1 ? u.group + ' ' + u.name : u.name, true]; }));
+}
+/* picker for the book categories: first a letter, then its roots. It writes into the scope control. */
+function catPicker(id, scope) {
+  var box = $(id), open = null;
+  function btn(act, v, label, on, cls) { return '<button type="button" data-' + act + '="' + esc(v) + '" ' + (act === 'g' ? 'aria-expanded' : 'aria-pressed') + '="' + on + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</button>'; }
+  function picked(g) { return scope.has('g:' + g.id) || some(g.units, function (u) { return scope.has('u:' + u.id); }); }
+  function draw() {
+    var chosen = filter(scope.val, function (v) { return /^[gu]:/.test(v); });
+    var h = '<div class="ms">' + map(groups, function (g) { return btn('g', g.id, esc(g.id), open === g.id, picked(g) ? 'has' : ''); }).join('') + '</div>';
+    var g = find(groups, function (x) { return x.id === open; });
+    if (g) h += '<div class="ms sub2">' + btn('v', 'g:' + g.id, (g.id.length === 1 ? '整個 ' + esc(g.id) : '全部' + esc(g.id)) + ' <small>' + g.n + '</small>', scope.has('g:' + g.id)) +
+      map(g.units, function (u) { return btn('v', 'u:' + u.id, '<span class="en">' + esc(u.name) + '</span> <small>' + u.n + '</small>', scope.has('u:' + u.id)); }).join('') + '</div>';
+    if (chosen.length) h += '<p class="chosen">已選分類：' + esc(catText(chosen)) + ' <button type="button" data-clear="1">清除</button></p>';
+    box.innerHTML = h;
+  }
+  box.addEventListener('click', function (e) {
+    var b = closest(e.target, 'button'); if (!b) return;
+    var v = b.getAttribute('data-v'), g = b.getAttribute('data-g'), sel;
+    if (b.getAttribute('data-clear')) { scope.drop(/^[gu]:/); return; }
+    if (g) { open = open === g ? null : g; draw(); sel = 'data-g'; } else { scope.toggle(v); sel = 'data-v'; }
+    each(box.querySelectorAll('[' + sel + ']'), function (x) { if (x.getAttribute(sel) === (g || v)) x.focus(); });
+  });
+  function catText(vals) { var t = map(vals, function (v) { return scope.label(v); }); return t.length > 6 ? t.slice(0, 6).join('、') + ' 等 ' + t.length + ' 類' : t.join('、'); }
+  return { draw: draw };
+}
+/* ranges: mine = words the user has studied, new = book words only known from the e-book import (imp), both are set by build.py */
+var RANGES = [['mine', '我背過的字'], ['new', '書上還沒背的字'], ['all', '全部（含全書）']];
+/* every word that fits at least one of the chosen ranges; dN = added in the last N days, without the e-book import */
 function poolFor(vals) {
   if (inArr(vals, 'all')) return words.slice();
   var weak = filter(words, function (w) { return weakScore(w) > 0; });
@@ -361,7 +416,11 @@ function poolFor(vals) {
     return some(vals, function (v) {
       if (v === 'weak') return inArr(weak, w);
       if (v === 'missed') return isMissed(w);
+      if (v === 'mine') return !w.imp;
+      if (v === 'new') return !!w.imp;
+      if (v.indexOf('g:') === 0) return !!w.unit && w.unit.split('｜')[0] === v.slice(2);
       if (v.indexOf('u:') === 0) return w.unit === v.slice(2);
+      if (w.imp) return false;
       var from = today(), d = localDate(w.date); from.setDate(from.getDate() - (v.slice(1) - 1));
       return d && d >= from;
     });
@@ -382,11 +441,13 @@ function rested(list, v) {
 /* ---------- setup ---------- */
 var kind = multi('kind', KINDS, [], refreshSetup, true);
 var rest = multi('rest', RESTS, [], refreshSetup, true);
-var scope = multi('scope', [['all', '全部單字'], ['days', '最近 N 天新增'], ['missed', '錯過的字'], ['weak', '弱項前 30 名']].concat(unitOpts()), [], refreshSetup);
+var scope = multi('scope', RANGES.concat([['days', '最近 N 天新增'], ['missed', '錯過的字'], ['weak', '弱項前 30 名']], unitOpts()), [], refreshSetup);
+var cats = catPicker('cats', scope);
 var qtype = multi('qtype', [['mix', '混合'], ['e2c', '英翻中'], ['c2e', '中翻英'], ['syn', '同義字'], ['cloze', '例句填空'], ['conf', '易混淆字辨析']], [], refreshSetup);
 var src = multi('src', [['mix', '全部混合'], ['book', '書上例句'], ['own', '自編例句'], ['gre', 'GRE 練習題原文']], [], refreshSetup);
 function refreshSetup() {
   var confOnly = qtype.val.length === 1 && qtype.has('conf');
+  cats.draw();
   hide($('days-box'), !scope.has('days'));
   hide($('src-box'), !(qtype.has('cloze') || qtype.has('mix')));
   var p = pool();
@@ -469,13 +530,13 @@ function lev(a, b) {
   for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
   return d[a.length][b.length];
 }
-function terms(x) { return filter(String(x.def || '').replace(/[a-z]+\./gi, ' ').split(/[\s；;，,、]+/), function (t) { return t.length >= 2; }); }
+function terms(x) { return x._t || (x._t = filter(String(x.def || '').replace(/[a-z]+\./gi, ' ').split(/[\s；;，,、]+/), function (t) { return t.length >= 2; })); }
 function lower(a) { return map(a, function (x) { return x.toLowerCase(); }); }
 /* same word family (imperceptible / imperceptibly), read from the 主字 and 衍生詞 columns; synonyms do not count */
-function family(w) { return filter(lower(splitList(String((w.head || '') + ',' + (w.deriv || '')).replace(/[（(][^）)]*[）)]/g, ''))), function (x) { return !inArr(lower(w.syns), x); }); }
+function family(w) { return w._f || (w._f = filter(lower(splitList(String((w.head || '') + ',' + (w.deriv || '')).replace(/[（(][^）)]*[）)]/g, ''))), function (x) { return !inArr(lower(w.syns), x); })); }
 function related(a, b) { return inArr(family(a), b.word.toLowerCase()) || inArr(family(b), a.word.toLowerCase()); }
 /* a word plus every synonym on file, tested or not; words that share one never serve as options for each other */
-function near(w) { return lower([w.word].concat(w.syns, map(splitList(w.synx), function (x) { return trim(x.replace(/^\s*[（(][^）)]*[）)]\s*/, '')); }))); }
+function near(w) { return w._n || (w._n = lower([w.word].concat(w.syns, map(splitList(w.synx), function (x) { return trim(x.replace(/^\s*[（(][^）)]*[）)]\s*/, '')); })))); }
 function distractors(w, field, n) {
   n = n || 3;
   var wt = terms(w), wn = near(w);
@@ -494,7 +555,7 @@ function distractors(w, field, n) {
   return out;
 }
 /* ---------- cloze options: same part of speech and same inflection as the blank ---------- */
-var IRREG = { beseech: 'besought', withhold: 'withheld', withstand: 'withstood', uphold: 'upheld', forbid: null, forgo: null, forsake: null, forswear: null, forbear: null, undergo: null, undertake: null, overtake: null, overcome: null, overthrow: null, befall: null, beget: null, foresee: null, tread: null, shrink: null, rend: 'rent', wring: 'wrung', cast: 'cast', shed: 'shed', shun: 'shunned' };
+var IRREG = { beseech: 'besought', withhold: 'withheld', withstand: 'withstood', uphold: 'upheld', forbid: null, forgo: null, forsake: null, forswear: null, forbear: null, undergo: null, undertake: null, overtake: null, overcome: null, overthrow: null, befall: null, beget: null, foresee: null, tread: null, shrink: null, rend: 'rent', wring: 'wrung', cast: 'cast', shed: 'shed', shun: 'shunned', offset: 'offset' };
 function posList(pos) {
   var out = [];
   String(pos || '').toLowerCase().split(/[^a-z]+/).forEach(function (p) {
@@ -504,12 +565,12 @@ function posList(pos) {
   return out;
 }
 function doubled(b) {
-  return /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(b) || /(pel|[^f]fer|cur|[^io]mit|hor|deter|abet|rebut|abut)$/.test(b) ? b + b.charAt(b.length - 1) : b;
+  return /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(b) || /(pel|[^f]fer|cur|[^io]mit|^omit|hor|deter|abet|rebut|abut|^extol|^demur|^annul|^inter|^aver|^acquit|^offset|^outstrip|^sidestep)$/.test(b) ? b + b.charAt(b.length - 1) : b;
 }
 /* null when the word has no safe form, so it is left out instead of shown wrong */
 function inflect(b, form) {
   if (form === 'base') return b;
-  if (form === 's' && b === 'criterion') return 'criteria';
+  if (form === 's' && (b === 'criterion' || b === 'stratum')) return b === 'criterion' ? 'criteria' : 'strata';
   if (form === 's') return /[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ies' : (/(s|x|z|ch|sh)$/.test(b) ? b + 'es' : b + 's');
   if ((form === 'ed' || form === 'ing') && /ic$/.test(b)) b += 'k';
   if (form === 'ed') {
@@ -540,12 +601,14 @@ function fitForm(o, f) {
     return ps.indexOf('a') >= 0 && /(ous|al|ent|ant|ive|ic|id|ate|cit|ign|[ai]ble)$/.test(b) ? inflect(b, 'ly') : null;
   }
   if (ps.indexOf(f.pos) < 0) return null;
-  if (f.pos === 'n' && f.form === 's' && /([ie]ty|ance|ence|ness|ism|cy|is|carnage|ship|cernment|cessation)$/.test(b)) return null;
+  if (f.pos === 'n' && f.form === 's' && /([ie]ty|ance|ence|ness|ism|cy|is|carnage|ship|cernment|cessation|ics|mores|debris|bilia|ignia|us quo)$/.test(b)) return null;
   return inflect(b, f.form);
 }
 function vowelStart(s) { return /^(hour|hono|heir)/.test(s) || (/^[aeiou]/.test(s) && !/^(uni(?!n|m)|us[eu]|ubi|uto|eu|one)/.test(s)); }
 function makeCloze(w, label, sent) {
-  var m = blankRe(w.word).exec(sent); if (!m) return null;
+  /* numbered examples: only the first; a sentence that repeats the word would give the answer away */
+  sent = sent.replace(/^1\. (.*?) 2\. .*$/, '$1');
+  var m = blankRe(w.word).exec(sent); if (!m || blankRe(w.word).test(sent.slice(m.index + m[0].length))) return null;
   /* phrases: only the key word is blanked (steeped in -> _____ in), so single words fit as options */
   var art = /^((the|an?)\s+)?/i, lead = art.exec(m[0])[0].length;
   var surf = m[0].slice(lead).split(/\s/)[0], base = w.word.trim().replace(art, '').split(/\s/)[0].toLowerCase();
@@ -573,6 +636,9 @@ function makeQ(w, type, src) {
     if ((inArr(src, 'mix') || inArr(src, 'own')) && w.own && blankRe(w.word).test(w.own)) cands.push(['own', w.own]);
     if ((inArr(src, 'mix') || inArr(src, 'gre')) && w.gre && blankRe(w.word).test(w.gre)) cands.push(['gre', w.gre]);
     if (inArr(src, 'mix') || inArr(src, 'gre')) each(w.gre2 || [], function (s) { if (blankRe(w.word).test(s)) cands.push(['gre', s]); });
+    /* book phrases like "aberrant behavior" fit too many words, so they are used only when nothing else is on file */
+    var full = filter(cands, function (c) { return c[1].replace(/^1\. (.*?) 2\. .*$/, '$1').split(/\s+/).length >= 5; });
+    if (full.length) cands = full;
     if (!cands.length) return null;
     var c = cands[Math.floor(Math.random() * cands.length)];
     return makeCloze(w, '例句填空（' + ({ book: '書上例句', own: '自編例句', gre: 'GRE 練習題原文' })[c[0]] + '）', c[1]);
@@ -581,13 +647,12 @@ function makeQ(w, type, src) {
     if (!w.syns.length) return null;
     var ans = w.syns[Math.floor(Math.random() * w.syns.length)];
     var bad = lower(map([w.word].concat(w.syns, splitList(w.synx), splitList(w.deriv)), trim));
-    var okKeys = map(distractors(w, 'word', 999), function (o) { return o.key; });
     var pool1 = [];
-    each(words, function (o) { if (inArr(okKeys, o.key)) pool1 = pool1.concat([o.word], o.syns); });
+    each(distractors(w, 'word', 999), function (o) { pool1.push(o.word); each(o.syns, function (x) { pool1.push(x); }); });
     pool1 = filter(shuffle(pool1), function (x) { return !inArr(bad, x.toLowerCase()); });
-    var samePos = [];
-    each(words, function (o) { if (o.key !== w.key && o.pos && o.pos === w.pos) samePos = samePos.concat([o.word], o.syns); });
-    var sc = map(pool1, function (x) { return [(inArr(samePos, x) ? -10 : 0) + lev(x, ans) + (Math.random() - 0.5) * 4, x]; });
+    var samePos = {};
+    each(words, function (o) { if (o.key !== w.key && o.pos && o.pos === w.pos) { samePos['$' + o.word] = 1; each(o.syns, function (x) { samePos['$' + x] = 1; }); } });
+    var sc = map(pool1, function (x) { return [(samePos['$' + x] ? -10 : 0) + lev(x, ans) + (Math.random() - 0.5) * 4, x]; });
     sc.sort(function (a, b) { return a[0] - b[0]; });
     var opts = uniq(map(sc, function (x) { return x[1]; })).slice(0, 3);
     if (opts.length < 3) return null;
@@ -616,7 +681,13 @@ function pickWeighted(list) {
 /* a word goes to the back when a word of its family is already in line */
 function familyLast(ordered) {
   var line = [], later = [];
-  each(ordered, function (w) { (some(line, function (o) { return related(o, w); }) ? later : line).push(w); });
+  var taken = {};  /* words in line and their family members */
+  each(ordered, function (w) {
+    var me = w.word.toLowerCase(), fam = family(w);
+    if (taken['$' + me] || some(fam, function (x) { return taken['=' + x]; })) { later.push(w); return; }
+    line.push(w); taken['=' + me] = 1;
+    each(fam, function (x) { taken['$' + x] = 1; });
+  });
   return line.concat(later);
 }
 /* types: the chosen question types; a word that cannot make one falls through to the next */
@@ -714,7 +785,7 @@ $('opts').addEventListener('click', function (e) {
 
 /* ---------- quiz ---------- */
 /*<core>*/
-function wordOf(key) { return find(words, function (w) { return w.key === key; }); }
+function wordOf(key) { return byKey['$' + key] || null; }
 /*</core>*/
 function renderQ() {
   var q = quiz.items[quiz.i];
@@ -778,7 +849,7 @@ function answer(idx) {
   quiz.picked = idx;
   each(document.querySelectorAll('.opt'), function (b, i) { b.disabled = true; if (q.opts[i] === q.ans) b.classList.add('ok'); else if (i === idx) b.classList.add('no'); });
   var w = wordOf(q.key) || {};
-  var rows = filter([['詞性', w.pos], [w.src === 'syn' ? '中文釋義（自編）' : '書上釋義', w.def], ['主字', w.head], ['字根字首', w.root], ['同義字', w.syn], ['同義字（暫不考）', w.synx], ['衍生詞', w.deriv], ['書上例句', w.book], ['自編例句', w.own], ['GRE 練習題原文', w.gre]].concat(map(w.gre2 || [], function (s) { return ['GRE 練習題原文', s]; })), function (r) { return r[1]; });
+  var rows = filter([['詞性', w.pos], [w.src === 'syn' ? '中文釋義（自編）' : '書上釋義', w.def], ['主字', w.head], ['字根字首', w.root], ['同義字', w.syn], ['同義字（暫不考）', w.synx], ['衍生詞', w.derivx || w.deriv], ['字源拆解', w.ety], ['書上例句', w.book], ['例句中譯', w.bookzh], ['書上例句 2', w.book2], ['自編例句', w.own], ['GRE 練習題原文', w.gre]].concat(map(w.gre2 || [], function (s) { return ['GRE 練習題原文', s]; })), function (r) { return r[1]; });
   var html = '<p class="verdict ' + (ok ? 'ok' : 'no') + '">' + (ok ? '答對' : '答錯') + '</p><p class="hw en">' + hl(w) + ' ' + sayBtn(w.word || '', true) + '</p><div class="kv">';
   html += map(rows, function (r) {
     var k = r[0], v = r[1], body;
@@ -922,7 +993,8 @@ $('wipe').addEventListener('click', function () {
 setStatus(words.length ? '' : '這份網頁沒有內嵌單字。');
 save();
 show('setup');
-})();
+};
+vrUnlock();
 </script>
 </body>
 </html>
