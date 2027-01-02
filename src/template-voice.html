@@ -42,7 +42,13 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
 .lb{color:var(--mute);font-size:18px;margin:0 0 6px}
 .ms{margin:0 0 10px}
 .ms button{font-size:20px;min-height:56px;padding:8px 20px;margin:0 8px 8px 0;border:3px solid transparent;border-radius:14px}
-.ms button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.ms small{font-size:.8em;opacity:.7}
+#cats .ms button[data-g]{min-width:56px;padding:8px 14px}
+#cats .ms button.has{border-color:var(--ink)}
+.sub2 button{text-align:left}
+.chosen{color:var(--mute);font-size:18px;margin:0 0 14px}
+.chosen button{min-height:48px;padding:0 16px;border-radius:12px}
+.ms button[aria-expanded=true],.ms button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
 .foot{-webkit-flex:none;flex:none;display:-webkit-flex;display:flex;margin-top:10px}
 .foot button{-webkit-flex:1 1 0%;flex:1 1 0%;min-height:92px;font-size:28px;font-weight:600}
 .foot button+button{margin-left:10px}
@@ -61,6 +67,7 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
   <details>
     <summary>設定</summary>
     <div id="scope-l" class="lb">範圍（可複選，合併計算）</div><div id="scope" class="ms" role="group" aria-labelledby="scope-l"></div>
+    <div id="cats-l" class="lb">依書中分類選字（先點字母，再選字根）</div><div id="cats" role="group" aria-labelledby="cats-l"></div>
     <div id="kind-l" class="lb">同義詞條目（非書上的字，釋義與例句為自編）</div><div id="kind" class="ms" role="group" aria-labelledby="kind-l"></div>
     <div id="rest-l" class="lb">多久沒考（和範圍同時符合才出題）</div><div id="rest" class="ms" role="group" aria-labelledby="rest-l"></div>
     <div id="qtype-l" class="lb">題型（可複選）</div><div id="qtype" class="ms" role="group" aria-labelledby="qtype-l"></div>
@@ -89,11 +96,9 @@ a{color:var(--ink);display:inline-block;min-height:48px;line-height:48px;margin:
 </main>
 <div id="msg" class="hide" role="status"></div>
 
+__UNLOCK__
 <script>
-var DATA = /*__DATA__*/null;
-</script>
-<script>
-(function () {
+window.vrBoot = function (DATA) {
 'use strict';
 var msgT = null;
 function toast(t) { $('msg').textContent = t; hide($('msg'), false); clearTimeout(msgT); msgT = setTimeout(function () { hide($('msg'), true); }, 6000); }
@@ -108,12 +113,15 @@ each(FIELDS, function (id) {
   $(id).addEventListener('change', function () { saved[id] = $(id).value; lsSet('vr_voice', JSON.stringify(saved)); });
 });
 
-var scope = multi('scope', [['all', '全部單字'], ['weak', '弱項前 30 名'], ['missed', '錯過的字'], ['d1', '今天新增'], ['d3', '最近 3 天新增'], ['d7', '最近 7 天新增'], ['d30', '最近 30 天新增']].concat(unitOpts()), saved.scope, keep);
+/* settings saved before the whole book was added: "all" meant the words studied so far */
+if (!saved.ranges) { saved.ranges = 1; saved.scope = filter([].concat(saved.scope || []), function (v) { return v !== 'all'; }); }
+var scope = multi('scope', RANGES.concat([['weak', '弱項前 30 名'], ['missed', '錯過的字'], ['d1', '今天新增'], ['d3', '最近 3 天新增'], ['d7', '最近 7 天新增'], ['d30', '最近 30 天新增']], unitOpts()), saved.scope, keep);
+var cats = catPicker('cats', scope); cats.draw();
 var kind = multi('kind', KINDS, saved.kind, keep, true);
 var rest = multi('rest', RESTS, saved.rest, keep, true);
 var qtype = multi('qtype', [['mix', '混合'], ['e2c', '英翻中'], ['c2e', '中翻英'], ['syn', '同義字'], ['cloze', '例句填空']], saved.qtype, keep);
 var src = multi('src', [['mix', '全部混合'], ['book', '書上例句'], ['own', '自編例句'], ['gre', 'GRE 練習題原文']], saved.src, keep);
-function keep() { saved.scope = scope.val; saved.rest = rest.val; saved.kind = kind.val; saved.qtype = qtype.val; saved.src = src.val; lsSet('vr_voice', JSON.stringify(saved)); }
+function keep() { cats.draw(); saved.scope = scope.val; saved.rest = rest.val; saved.kind = kind.val; saved.qtype = qtype.val; saved.src = src.val; lsSet('vr_voice', JSON.stringify(saved)); }
 
 /* ---------- speech: a queue of short Chinese and English pieces ---------- */
 var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
@@ -342,7 +350,8 @@ document.addEventListener('visibilitychange', function () {
 });
 window.addEventListener('pagehide', function () { hush(); });
 save();
-})();
+};
+vrUnlock();
 </script>
 </body>
 </html>
